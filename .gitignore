@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+.swiftpm/
+.planning/
+Tests/TVSimulator/
+DerivedData/
+build/
+.env
+.env.*
+*.p12
+*.mobileprovision
+xcuserdata/
+*.xcuserstate
+__pycache__/

@@ -1,0 +1,142 @@
+import XCTest
+@testable import RemoteCore
+
+final class RemoteCoreTests: XCTestCase {
+    func testOnlyPrivateIPv4CanBeUsedAsTVEndpoint() throws {
+        XCTAssertEqual(try TVEndpoint("10.0.0.9").url.absoluteString, "wss://10.0.0.9:3001/")
+        for host in ["example.com", "8.8.8.8", "127.0.0.1", "10.0.0.9/path", "10.0.0.999", "172.32.0.1"] {
+            XCTAssertThrowsError(try TVEndpoint(host))
+        }
+        XCTAssertNoThrow(try TVEndpoint("192.168.1.2"))
+        XCTAssertNoThrow(try TVEndpoint("172.16.0.1"))
+    }
+    func testPointerCannotRedirectCredentialsToAnotherDevice() throws {
+        let tv = try TVEndpoint("10.0.0.9")
+        XCTAssertNoThrow(try tv.pointerURL("wss://10.0.0.9:3001/resources/pointer"))
+        for url in ["wss://10.0.0.8:3001/", "wss://evil.test/", "ws://10.0.0.9:3000/", "wss://user@10.0.0.9:3001/"] {
+            XCTAssertThrowsError(try tv.pointerURL(url))
+        }
+    }
+    func testRegistrationUsesOwnKeyAndUnsignedMinimalManifest() throws {
+        let data = try Wire.registration(key: "own-key").data(using: .utf8)!
+        let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        let payload = json["payload"] as! [String: Any]
+        XCTAssertEqual(payload["client-key"] as? String, "own-key")
+        XCTAssertEqual(payload["forcePairing"] as? Bool, false)
+        let manifest = payload["manifest"] as! [String: Any]
+        XCTAssertNil(manifest["signatures"])
+        XCTAssertEqual(Set(manifest["permissions"] as! [String]), Set(["CONTROL_INPUT_JOYSTICK", "CONTROL_AUDIO", "CONTROL_INPUT_MEDIA_PLAYBACK", "LAUNCH", "CONTROL_MOUSE_AND_KEYBOARD", "READ_INSTALLED_APPS", "READ_INPUT_DEVICE_LIST", "CONTROL_INPUT_TV", "CONTROL_INPUT_TEXT", "READ_RUNNING_APPS"]), "Pairing must request access for input selection and focus-driven typing")
+    }
+    func testPromptAcknowledgementDoesNotMeanPaired() throws {
+        var pairing = PairingState()
+        try pairing.receive(#"{"id":"register_0","type":"response","payload":{"pairingType":"PROMPT"}}"#)
+        XCTAssertEqual(pairing.phase, .awaitingApproval)
+        XCTAssertNil(pairing.key)
+        try pairing.receive(#"{"id":"register_0","type":"registered","payload":{"client-key":"new-key"}}"#)
+        XCTAssertEqual(pairing.phase, .ready)
+        XCTAssertEqual(pairing.key, "new-key")
+    }
+    func testReconnectCanReuseOnlyThisClientsExistingKey() throws {
+        var pairing = PairingState(key: "this-phones-key")
+        try pairing.receive(#"{"id":"register_0","type":"registered","payload":{}}"#)
+        XCTAssertEqual(pairing.phase, .ready)
+        XCTAssertEqual(pairing.key, "this-phones-key")
+    }
+    func testPairingFailureAndMissingKeyNeverEnableControls() throws {
+        var pairing = PairingState()
+        try pairing.receive(#"{"id":"register_0","type":"registered","payload":{}}"#)
+        XCTAssertNotEqual(pairing.phase, .ready)
+        try pairing.receive(#"{"id":"register_0","type":"error","error":"403 cancelled"}"#)
+        XCTAssertEqual(pairing.phase, .failed("403 cancelled"))
+    }
+    func testButtonsAndAppShortcutsHaveExactWireSemantics() throws {
+        XCTAssertEqual(RemoteButton.ok.frame, "type:button\nname:ENTER\n\n", "OK must confirm keyboard focus rather than click the mouse pointer")
+        XCTAssertEqual(RemoteButton.back.frame, "type:button\nname:BACK\n\n")
+        XCTAssertEqual(RemoteButton.home.frame, "type:button\nname:HOME\n\n")
+        XCTAssertTrue(try Wire.request(id: "play", uri: "media.controls/play").contains("ssap://media.controls/play"))
+        XCTAssertEqual(Set(TVApp.allCases.map(\.rawValue)), Set(["youtube.leanback.v4", "com.biliwebos.app", "org.sostk.wpebrowser", "space.nuvio.webos", "org.jellyfin.webos"]))
+        let request = try Wire.request(id: "1", uri: "audio/volumeUp")
+        XCTAssertTrue(request.contains("ssap://audio/volumeUp"))
+    }
+    func testMarkedTextCannotEscapeEvenIfSendIsPressed() throws {
+        XCTAssertThrowsError(try CommittedText.snapshot("zhong", marked: true))
+        XCTAssertEqual(try CommittedText.snapshot("中文𠮷", marked: false), "中文𠮷")
+        XCTAssertThrowsError(try CommittedText.snapshot("", marked: false))
+        XCTAssertNoThrow(try CommittedText.snapshot(String(repeating: "𠮷", count: 2000), marked: false))
+        XCTAssertThrowsError(try CommittedText.snapshot(String(repeating: "𠮷", count: 2001), marked: false))
+    }
+    func testCompanionURLMustMatchTVAndTokenNeverEntersBody() throws {
+        let config = try CompanionConfig(link: "http://10.0.0.9:7788/?t=private%2Btoken", tv: TVEndpoint("10.0.0.9"))
+        let request = try config.request(action: "insert", app: .biliTV, text: "中文𠮷")
+        XCTAssertEqual(URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value, "private+token")
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
+        XCTAssertEqual(body["text"], "中文𠮷")
+        XCTAssertEqual(body["appId"], TVApp.biliTV.rawValue)
+        XCTAssertNil(body["t"])
+        XCTAssertThrowsError(try CompanionConfig(link: "http://10.0.0.8:7788/?t=secret", tv: TVEndpoint("10.0.0.9")))
+    }
+    func testLiveCompanionDeletionCarriesTheCharacterCountAndExpectedApp() throws {
+        let config = try CompanionConfig(link: "http://10.0.0.8:7788/?t=secret", tv: TVEndpoint("10.0.0.8"))
+        let request = try config.request(action: "delete", app: .wren, count: 2)
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+        XCTAssertEqual(request.url?.path, "/api/delete")
+        XCTAssertEqual(body["count"] as? Int, 2)
+        XCTAssertEqual(body["appId"] as? String, TVApp.wren.rawValue)
+        XCTAssertNil(body["t"])
+    }
+    func testTextTransactionStopsOnForegroundChangeOrFailedClear() async throws {
+        let recorder = HTTPRecorder()
+        let input = CompanionInput(send: { request in try await recorder.send(request) })
+        let config = try CompanionConfig(link: "http://10.0.0.9:7788/?t=secret", tv: TVEndpoint("10.0.0.9"))
+        await recorder.setFailure("clear")
+        do { try await input.send(text: "中文", marked: false, app: .youTube, config: config, status: .init(appId: TVApp.youTube.rawValue, supported: true, pairing: "ready")); XCTFail("clear failure must stop insert and enter") } catch {}
+        let paths = await recorder.paths
+        XCTAssertEqual(paths, ["/api/clear"])
+        await recorder.reset()
+        do { try await input.send(text: "中文", marked: false, app: .biliTV, config: config, status: .init(appId: TVApp.wren.rawValue, supported: true, pairing: "ready")); XCTFail("must not type into another app") } catch {}
+        let empty = await recorder.paths
+        XCTAssertTrue(empty.isEmpty)
+    }
+    func testChineseSearchIntegrationClearInsertEnterInOrder() async throws {
+        let recorder = HTTPRecorder()
+        let input = CompanionInput(send: { request in try await recorder.send(request) })
+        let config = try CompanionConfig(link: "http://10.0.0.9:7788/?t=secret", tv: TVEndpoint("10.0.0.9"))
+        try await input.send(text: "中文𠮷", marked: false, app: .youTube, config: config, status: .init(appId: TVApp.youTube.rawValue, supported: true, pairing: "ready"))
+        let paths = await recorder.paths
+        XCTAssertEqual(paths, ["/api/clear", "/api/insert", "/api/enter"])
+        let body = await recorder.bodies[1]
+        XCTAssertEqual(body["text"], "中文𠮷")
+    }
+    func testComposingAndUnsupportedTargetsProduceNoHTTPRequests() async throws {
+        let recorder = HTTPRecorder()
+        let input = CompanionInput(send: { request in try await recorder.send(request) })
+        let config = try CompanionConfig(link: "http://10.0.0.9:7788/?t=secret", tv: TVEndpoint("10.0.0.9"))
+        for (text, marked, app) in [("zhong", true, TVApp.biliTV), ("中文", false, TVApp.nuvio)] {
+            do { try await input.send(text: text, marked: marked, app: app, config: config, status: .init(appId: app.rawValue, supported: true, pairing: "ready")); XCTFail("Unsafe input must be rejected") } catch {}
+        }
+        let paths = await recorder.paths
+        XCTAssertTrue(paths.isEmpty)
+    }
+    func testFailedInsertCannotSubmitOrRetryChineseSearch() async throws {
+        let recorder = HTTPRecorder()
+        await recorder.setFailure("insert")
+        let input = CompanionInput(send: { request in try await recorder.send(request) })
+        let config = try CompanionConfig(link: "http://10.0.0.9:7788/?t=secret", tv: TVEndpoint("10.0.0.9"))
+        do { try await input.send(text: "中文", marked: false, app: .youTube, config: config, status: .init(appId: TVApp.youTube.rawValue, supported: true, pairing: "ready")); XCTFail("Failed insert must never submit") } catch {}
+        let paths = await recorder.paths
+        XCTAssertEqual(paths, ["/api/clear", "/api/insert"])
+    }
+
+}
+actor HTTPRecorder {
+    var paths: [String] = []
+    var bodies: [[String: String]] = []
+    var failure: String?
+    func setFailure(_ value: String) { failure = value }
+    func reset() { paths = []; bodies = []; failure = nil }
+    func send(_ request: URLRequest) throws {
+        paths.append(request.url!.path)
+        bodies.append(try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String])
+        if request.url!.lastPathComponent == failure { throw RemoteError.message("clear-failed") }
+    }
+}
