@@ -27,7 +27,7 @@ struct RemoteView: View {
                 VStack(spacing: 20) {
                     HStack {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text("Living room").font(.largeTitle.bold())
+                            Text("Soflick").font(.largeTitle.bold())
                             Label(model.status, systemImage: model.ready ? "circle.fill" : "circle")
                                 .font(.caption).foregroundStyle(model.ready ? accent : .secondary)
                         }

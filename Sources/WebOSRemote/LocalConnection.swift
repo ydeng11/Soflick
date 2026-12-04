@@ -310,6 +310,12 @@ enum SecretStore {
         try await control.send(.string(Wire.request(id: id, uri: uri, payload: payload)))
     }
     func press(_ button: RemoteButton) {
+        guard ready else { return }
+        // A dismissed phone editor needs no new TV focus event or form submission.
+        if button == .ok, tvKeyboardFocused, keyboardSession == nil {
+            openTVKeyboard()
+            return
+        }
         if demo { notice = "Demo: \(button.rawValue)"; return }
         guard ready, let pointer else { return }
         let current = attempt

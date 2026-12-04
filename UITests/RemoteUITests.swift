@@ -1,5 +1,12 @@
 import XCTest
 final class RemoteUITests: XCTestCase {
+    func testRemoteHeaderShowsAppName() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Soflick"].exists,
+                      "The remote header must identify the app instead of assuming a TV location")
+    }
     func testDemoRemoteAndChineseComposerFlowWithoutNetwork() {
         continueAfterFailure = false
         let app = XCUIApplication()

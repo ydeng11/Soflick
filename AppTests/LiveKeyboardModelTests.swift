@@ -37,6 +37,28 @@ import XCTest
         XCTAssertNotEqual(model.keyboardSession?.id, first)
         XCTAssertEqual(model.liveDraft, "", "Reopening must not replay the previous phone contribution")
     }
+    func testOKReopensDismissedTypingForTheStillFocusedTVField() {
+        let model = RemoteModel(demo: true)
+        model.applyKeyboardStatus(["currentWidget": ["focus": true]])
+        model.updateLiveText("previous contribution", marked: false)
+        model.closeLiveKeyboard()
+        model.press(.ok)
+        XCTAssertEqual(model.keyboardSession?.target, .tv,
+                       "OK on an already reported input must reopen phone typing without needing a new TV focus event")
+        XCTAssertEqual(model.liveDraft, "", "Reopening must not replay text already sent to the TV")
+        XCTAssertNotEqual(model.notice, "Demo: ENTER", "Reopening typing must not submit the focused browser form")
+    }
+    func testOKWithoutReportedEditableFocusRemainsAnOrdinaryTVSelection() {
+        let model = RemoteModel(demo: true)
+        model.press(.ok)
+        XCTAssertNil(model.keyboardSession, "A highlighted control is not proof of an editable TV field")
+        XCTAssertEqual(model.notice, "Demo: ENTER")
+        model.applyKeyboardStatus(["currentWidget": ["focus": true]])
+        model.closeLiveKeyboard()
+        model.applyKeyboardStatus(["currentWidget": ["focus": false]])
+        model.press(.ok)
+        XCTAssertNil(model.keyboardSession, "An old input focus must not authorize typing after blur")
+    }
     func testMarkedPinyinCannotReplaceTheCommittedDraftOrSubmit() {
         let model = RemoteModel(demo: true)
         model.applyKeyboardStatus(["currentWidget": ["focus": true]])
