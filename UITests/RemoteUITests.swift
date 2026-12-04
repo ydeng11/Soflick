@@ -94,6 +94,26 @@ final class RemoteUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Pause"].exists)
     }
 
+    func testStoredMACIsVisibleAndHelpIsShownOnlyOnRequest() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let host = "192.168.254.231"
+        let mac = "02:00:00:12:34:56"
+        app.launchArguments = ["-tvHost", host, "-discoveredWakeMACs." + host, "(\"" + mac + "\")", "-tvReconnectPaused", "YES"]
+        app.launch()
+        app.buttons["Connection settings"].tap()
+        XCTAssertEqual(app.textFields["TV MAC address"].value as? String, mac)
+        XCTAssertTrue(app.staticTexts["TV MAC address"].exists, "A saved value should still have a visible field label")
+        XCTAssertFalse(app.staticTexts["keyboardStatus"].exists)
+        let explanation = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'TV On With Mobile'")).firstMatch
+        XCTAssertFalse(explanation.exists)
+        app.buttons["About TV MAC address"].tap()
+        XCTAssertTrue(explanation.waitForExistence(timeout: 3))
+        app.buttons["Close help"].tap()
+        XCTAssertFalse(explanation.exists)
+        XCTAssertEqual(app.textFields["TV MAC address"].value as? String, mac)
+    }
+
     func testConfiguredSleepingTVOffersRemoteControlsWithoutWakingFromSettings() {
         let app = XCUIApplication()
         let host = "192.168.254.237"

@@ -162,6 +162,19 @@ struct RemoteView: View {
 struct ConnectionView: View {
     @ObservedObject var model: RemoteModel
     @Environment(\.dismiss) private var dismiss
+    @State private var showingMACHelp = false
+
+    private var macHelp: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("The MAC address identifies the TV’s network adapter so Soflick can wake it. Enable TV On With Mobile on the TV, then connect once to save the address. If the field stays empty, pair again or enter the address from the TV’s network settings. Clear it to turn off wake.")
+                .font(.callout)
+            Button("Close help") { showingMACHelp = false }
+        }
+        .padding()
+        .frame(idealWidth: 270, maxWidth: 320)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -182,9 +195,29 @@ struct ConnectionView: View {
                 }
                 if !model.demo {
                     Section("Wake-on-LAN") {
-                        TextField("TV MAC address", text: $model.wakeMAC)
-                            .keyboardType(.asciiCapable).textInputAutocapitalization(.characters).autocorrectionDisabled()
-                            .disabled((try? TVEndpoint(model.host)) == nil)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("TV MAC address").font(.subheadline)
+                                Spacer()
+                                Button { showingMACHelp = true } label: {
+                                    Image(systemName: "info.circle").frame(width: 44, height: 44)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("About TV MAC address")
+                                .popover(isPresented: $showingMACHelp) {
+                                    if #available(iOS 16.4, *) {
+                                        macHelp.presentationCompactAdaptation(.popover)
+                                    } else {
+                                        macHelp.presentationDetents([.medium])
+                                    }
+                                }
+                            }
+                            TextField("Enter MAC address", text: $model.wakeMAC)
+                                .accessibilityLabel("TV MAC address")
+                                .font(.body.monospaced())
+                                .keyboardType(.asciiCapable).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                                .disabled((try? TVEndpoint(model.host)) == nil)
+                        }
                         if model.hasWakeOverride {
                             Button("Use automatic detection") { model.useDiscoveredWakeAddresses() }
                         } else if model.discoveredWakeMACs.count > 1 {
@@ -192,14 +225,8 @@ struct ConnectionView: View {
                         }
                         if !model.wakeMAC.isEmpty && WakePacket(model.wakeMAC) == nil {
                             Text("Enter the six pairs from the TV’s MAC address, such as 02:11:22:33:44:55.").font(.footnote)
-                        } else {
-                            Text("Enable TV On With Mobile on the TV. Soflick saves its network addresses when it connects. If this field stays empty, pair again or enter the MAC address from the TV’s network settings. Clear the field to turn off wake.").font(.footnote)
                         }
                     }
-                }
-                Section("TV keyboard") {
-                    Text("Uses the TV’s keyboard directly. No app selection, keyboard link or TV helper app is required.").font(.footnote)
-                    Text(model.keyboardStatus).font(.footnote).accessibilityIdentifier("keyboardStatus")
                 }
                 if !model.notice.isEmpty { Section { Text(model.notice).font(.footnote) } }
                 Section {
