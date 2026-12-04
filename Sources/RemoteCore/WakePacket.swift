@@ -2,6 +2,7 @@ import Foundation
 
 struct WakePacket {
     let data: Data
+    var address: String { data[6..<12].map { String(format: "%02X", $0) }.joined(separator: ":") }
 
     init?(_ address: String) {
         let text = address.trimmingCharacters(in: .whitespacesAndNewlines)

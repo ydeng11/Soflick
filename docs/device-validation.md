@@ -22,7 +22,7 @@ Soflick closes its sockets in the background and reconnects to the saved TV when
 
 ## Wake-on-LAN
 
-In Connection settings, enter the MAC address shown for the TV’s active network adapter. Soflick saves it for the entered IPv4 address. Clear the field to disable wake, or choose Disconnect to pause both wake and reconnection. The TV must have standby network wake enabled and share a subnet with the phone.
+Connect while the TV is on. Soflick asks the paired TV for its Ethernet and Wi-Fi MAC addresses and saves them for that IPv4 address. When the TV omits adapter status, a wake press targets both reported addresses. Connection settings also accepts a manual override. Choose **Use automatic detection** to restore the detected addresses. Clear the field to disable wake, or choose Disconnect to pause both wake and reconnection. The TV must have standby network wake enabled and share a subnet with the phone.
 
 A TV-control tap while disconnected sends the 102-byte magic packet on UDP port 9. The sender tries the TV’s IP and the local subnet broadcast address. Standard iOS signing supports unicast. Delivery after the TV’s address resolution entry expires depends on whether its standby adapter still answers ARP. For broadcast delivery on iPhone, enable Multicast Networking for the app’s signing team and target, and sign with a provisioning profile that includes the entitlement. [Apple local network requirements](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 

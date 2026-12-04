@@ -31,7 +31,7 @@ The keyboard opens when the TV reports a focused native text field. Committed ed
 4. Build and run. The installed app is named **Soflick**.
 5. Open Connection settings, enter your TV's address, connect, and approve pairing on the TV.
 
-For Wake-on-LAN, enable **TV On With Mobile → Turn On via Wi-Fi** on a supported LG TV and enter the MAC address of its active Ethernet or Wi-Fi adapter in Soflick’s **Connection settings**. With the TV in standby, tap any TV control, including Apps, Inputs, Keyboard or the touchpad. Wait for **Connected to LG TV** before pressing the command you want. Opening Soflick, reconnecting, editing settings and dragging the touchpad leave the TV asleep. [LG setup guidance](https://www.lg.com/us/support/help-library/lg-tv-how-to-set-up-the-lg-thinq-app-on-your-lg-smart-tv--20152745625356)
+For Wake-on-LAN, enable **TV On With Mobile → Turn On via Wi-Fi** on a supported LG TV and connect once while it is on. Soflick saves the network adapter addresses reported by the TV. If the TV does not provide them, enter its MAC address in **Connection settings**. With the TV in standby, tap any TV control, including Apps, Inputs, Keyboard or the touchpad. Wait for **Connected to LG TV** before pressing the command you want. Opening Soflick, reconnecting, editing settings and dragging the touchpad leave the TV asleep. [LG setup guidance](https://www.lg.com/us/support/help-library/lg-tv-how-to-set-up-the-lg-thinq-app-on-your-lg-smart-tv--20152745625356)
 
 The Xcode project, scheme and internal module retain the `WebOSRemote` name. No third-party app dependencies are required.
 

@@ -65,17 +65,48 @@ enum SecretStore {
     @Published var host = "10.0.0.9" {
         didSet {
             if host != oldValue {
-                wakeMAC = defaults.string(forKey: "wakeMAC." + host) ?? ""
+                manualWakeMAC = defaults.string(forKey: "wakeMAC." + host)
+                discoveredWakeMACs = defaults.stringArray(forKey: "discoveredWakeMACs." + host) ?? []
                 wakeNotice = ""
             }
         }
     }
-    @Published var wakeMAC = "" {
-        didSet {
+    @Published private var manualWakeMAC: String?
+    @Published private(set) var discoveredWakeMACs: [String] = []
+    var hasWakeOverride: Bool { manualWakeMAC != nil }
+    var wakeMAC: String {
+        get { manualWakeMAC ?? discoveredWakeMACs.first ?? "" }
+        set {
             guard !demo, (try? TVEndpoint(host)) != nil else { return }
-            defaults.set(wakeMAC.isEmpty ? nil : wakeMAC, forKey: "wakeMAC." + host)
+            manualWakeMAC = newValue
+            defaults.set(newValue, forKey: "wakeMAC." + host)
             wakeNotice = ""
         }
+    }
+
+    func useDiscoveredWakeAddresses() {
+        manualWakeMAC = nil
+        defaults.removeObject(forKey: "wakeMAC." + host)
+        wakeNotice = ""
+    }
+
+    func saveDiscoveredWakeAddresses(_ payload: [String: Any], for tv: TVEndpoint) {
+        guard !demo, tv.host == host, payload["returnValue"] as? Bool != false else { return }
+        var connected: [String] = [], unspecified: [String] = []
+        for key in ["wiredInfo", "wifiInfo"] {
+            guard let info = payload[key] as? [String: Any], let raw = info["macAddress"] as? String,
+                  let packet = WakePacket(raw) else { continue }
+            switch (info["state"] as? String)?.lowercased() {
+            case "connected": connected.append(packet.address)
+            case nil: unspecified.append(packet.address)
+            default: continue
+            }
+        }
+        // Some TVs report both MACs without identifying which adapter is in use.
+        let candidates = connected.isEmpty ? unspecified : connected
+        guard let first = candidates.first else { return }
+        discoveredWakeMACs = [first] + candidates.dropFirst().filter { $0 != first }
+        defaults.set(discoveredWakeMACs, forKey: "discoveredWakeMACs." + host)
     }
     @Published private(set) var wakeNotice = ""
     @Published var companionLink = ""
@@ -158,7 +189,8 @@ enum SecretStore {
         self.defaults = defaults
         self.demo = demo || uiPreview
         host = defaults.string(forKey: "tvHost") ?? "10.0.0.9"
-        wakeMAC = defaults.string(forKey: "wakeMAC." + host) ?? ""
+        manualWakeMAC = defaults.string(forKey: "wakeMAC." + host)
+        discoveredWakeMACs = defaults.stringArray(forKey: "discoveredWakeMACs." + host) ?? []
         libraryHost = self.demo ? "demo" : host
         let selected = defaults.stringArray(forKey: favoritesKey) ?? (self.demo ? TVApp.allCases.map(\.rawValue) : [])
         appLibrary = AppLibrary(apps: self.demo ? Self.demoCatalog : [], favoriteIDs: selected)
@@ -178,13 +210,18 @@ enum SecretStore {
     // Called only from a TV control's activation. Never queue that action across a wake.
     func performRemoteAction(_ action: () -> Void) {
         if ready { action(); return }
-        guard canReconnect, !awaitingApproval, let tv = try? TVEndpoint(host),
-              let packet = WakePacket(wakeMAC) else { return }
-        do {
-            try sendWake(tv, packet)
+        guard canReconnect, !awaitingApproval, let tv = try? TVEndpoint(host) else { return }
+        let addresses = manualWakeMAC.map { [$0] } ?? discoveredWakeMACs
+        var sent = false
+        for address in addresses {
+            guard let packet = WakePacket(address) else { continue }
+            do { try sendWake(tv, packet); sent = true }
+            catch { wakeNotice = error.localizedDescription }
+        }
+        if sent {
             if reconnectTask != nil || !connecting { connect() }
             wakeNotice = "Wake requested. Use the remote once the TV connects."
-        } catch { wakeNotice = error.localizedDescription }
+        }
     }
 
     func didBecomeActive() {
@@ -350,6 +387,7 @@ enum SecretStore {
             ready = true; connecting = false; status = "Connected to LG TV"; timeout?.cancel()
             refreshApps()
             refreshInputs()
+            try await socket.send(.string(Wire.request(id: "wake-adapters", uri: "com.webos.service.connectionmanager/getinfo")))
             try await socket.send(.string(Wire.subscribe(id: "foreground", uri: "com.webos.applicationManager/getForegroundAppInfo")))
             try await socket.send(.string(Wire.subscribe(id: "keyboard-focus", uri: "com.webos.service.ime/registerRemoteKeyboard")))
             keyboardStatus = "Waiting for the TV keyboard status…"
@@ -360,6 +398,10 @@ enum SecretStore {
                 let id = json["id"] as? String ?? ""
                 let payload = json["payload"] as? [String: Any] ?? [:]
                 let rejected = json["type"] as? String == "error" || payload["returnValue"] as? Bool == false
+                if id == "wake-adapters" {
+                    if !rejected, json["type"] as? String == "response" { saveDiscoveredWakeAddresses(payload, for: tv) }
+                    continue
+                }
                 if id == "keyboard-focus" {
                     if rejected {
                         tvKeyboardFocused = false

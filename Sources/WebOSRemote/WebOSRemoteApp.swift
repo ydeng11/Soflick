@@ -185,10 +185,15 @@ struct ConnectionView: View {
                         TextField("TV MAC address", text: $model.wakeMAC)
                             .keyboardType(.asciiCapable).textInputAutocapitalization(.characters).autocorrectionDisabled()
                             .disabled((try? TVEndpoint(model.host)) == nil)
+                        if model.hasWakeOverride {
+                            Button("Use automatic detection") { model.useDiscoveredWakeAddresses() }
+                        } else if model.discoveredWakeMACs.count > 1 {
+                            Text("Also detected: " + model.discoveredWakeMACs.dropFirst().joined(separator: ", ")).font(.footnote)
+                        }
                         if !model.wakeMAC.isEmpty && WakePacket(model.wakeMAC) == nil {
                             Text("Enter the six pairs from the TV’s MAC address, such as 02:11:22:33:44:55.").font(.footnote)
                         } else {
-                            Text("Enter the MAC address for the TV’s active network connection and enable TV On With Mobile on the TV. Clear the address to turn off wake.").font(.footnote)
+                            Text("Enable TV On With Mobile on the TV. Soflick saves its network addresses when it connects. If this field stays empty, pair again or enter the MAC address from the TV’s network settings. Clear the field to turn off wake.").font(.footnote)
                         }
                     }
                 }
