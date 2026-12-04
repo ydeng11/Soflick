@@ -62,7 +62,22 @@ enum SecretStore {
 }
 
 @MainActor final class RemoteModel: ObservableObject {
-    @Published var host = "10.0.0.9"
+    @Published var host = "10.0.0.9" {
+        didSet {
+            if host != oldValue {
+                wakeMAC = defaults.string(forKey: "wakeMAC." + host) ?? ""
+                wakeNotice = ""
+            }
+        }
+    }
+    @Published var wakeMAC = "" {
+        didSet {
+            guard !demo, (try? TVEndpoint(host)) != nil else { return }
+            defaults.set(wakeMAC.isEmpty ? nil : wakeMAC, forKey: "wakeMAC." + host)
+            wakeNotice = ""
+        }
+    }
+    @Published private(set) var wakeNotice = ""
     @Published var companionLink = ""
     @Published var status = "Not connected"
     @Published var notice = ""
@@ -85,8 +100,18 @@ enum SecretStore {
     @Published private(set) var keyboardStatus = "Open a text field on the TV for automatic typing."
     var installedApps: [InstalledApp] { appLibrary.apps }
     var favoriteApps: [InstalledApp] { appLibrary.favorites }
+    var remoteShortcuts: [InstalledApp] {
+        guard !ready, remoteControlsEnabled else { return favoriteApps }
+        return appLibrary.favoriteIDs.map { InstalledApp(id: $0, title: TVApp(rawValue: $0)?.name ?? $0) }
+    }
     let demo: Bool
     private let defaults: UserDefaults
+    private let sendWake: (TVEndpoint, WakePacket) throws -> Void
+    private let makeSocket: (URLSession, URL) -> URLSessionWebSocketTask
+    private var inForeground = false
+    private var awaitingApproval = false
+    private var retryDelay = 1
+    private var reconnectTask: Task<Void, Never>?
     private var libraryHost = ""
     private var appsRequestID: String?
     private var appsTimeout: Task<Void, Never>?
@@ -109,21 +134,31 @@ enum SecretStore {
     private var session: URLSession?
     private var control: URLSessionWebSocketTask?
     private var pointer: URLSessionWebSocketTask?
+    private var pointerMonitor: Task<Void, Never>?
+    private var pointerQueue = PointerQueue()
+    private var sendingPointer = false
     private var worker: Task<Void, Never>?
     private var timeout: Task<Void, Never>?
     private var sequence = 0
     private var attempt = UUID()
-    private var muted = false
-    private var mutedKnown = false
-    private var muteBusy = false
+    @Published private(set) var choosePlayback = false
+    @Published private var playbackRequestID: String?
+    var playbackBusy: Bool { playbackRequestID != nil }
+    private var playbackTimeout: Task<Void, Never>?
+    private var demoPlaying = true
     private var textSession: URLSession?
     private var pending: [String: String] = [:]
     init(demo: Bool = ProcessInfo.processInfo.arguments.contains("--demo"),
          uiPreview: Bool = Bundle.main.object(forInfoDictionaryKey: "UIOnlyPreview") as? Bool ?? false,
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard,
+         sendWake: @escaping (TVEndpoint, WakePacket) throws -> Void = WakeOnLAN.send,
+         makeSocket: @escaping (URLSession, URL) -> URLSessionWebSocketTask = { $0.webSocketTask(with: $1) }) {
+        self.sendWake = sendWake
+        self.makeSocket = makeSocket
         self.defaults = defaults
         self.demo = demo || uiPreview
         host = defaults.string(forKey: "tvHost") ?? "10.0.0.9"
+        wakeMAC = defaults.string(forKey: "wakeMAC." + host) ?? ""
         libraryHost = self.demo ? "demo" : host
         let selected = defaults.stringArray(forKey: favoritesKey) ?? (self.demo ? TVApp.allCases.map(\.rawValue) : [])
         appLibrary = AppLibrary(apps: self.demo ? Self.demoCatalog : [], favoriteIDs: selected)
@@ -131,8 +166,54 @@ enum SecretStore {
         else { companionLink = SecretStore.read("companion:" + host) ?? "" }
         if self.demo { inputs = [TVInput(id: "HDMI_1", title: "HDMI 1", connected: true), TVInput(id: "HDMI_2", title: "HDMI 2", connected: false)] }
     }
+    private var canReconnect: Bool {
+        !demo && inForeground && !defaults.bool(forKey: "tvReconnectPaused")
+            && defaults.string(forKey: "tvHost") == host && certificate == nil
+    }
+
+    var remoteControlsEnabled: Bool {
+        ready || (canReconnect && !awaitingApproval && WakePacket(wakeMAC) != nil)
+    }
+
+    // Called only from a TV control's activation. Never queue that action across a wake.
+    func performRemoteAction(_ action: () -> Void) {
+        if ready { action(); return }
+        guard canReconnect, !awaitingApproval, let tv = try? TVEndpoint(host),
+              let packet = WakePacket(wakeMAC) else { return }
+        do {
+            try sendWake(tv, packet)
+            if reconnectTask != nil || !connecting { connect() }
+            wakeNotice = "Wake requested. Use the remote once the TV connects."
+        } catch { wakeNotice = error.localizedDescription }
+    }
+
+    func didBecomeActive() {
+        inForeground = true
+        guard canReconnect, !ready, !connecting else { return }
+        connect(approvedCertificate: nil)
+    }
+
+    func didEnterBackground() {
+        inForeground = false
+        wakeNotice = ""
+        retryDelay = 1
+        // A certificate awaiting a decision has already closed its sockets.
+        if certificate == nil { closeConnection() }
+    }
+
     func disconnect() {
+        wakeNotice = ""
+        if !demo { defaults.set(true, forKey: "tvReconnectPaused") }
+        closeConnection()
+        notice = ""
+    }
+
+    private func closeConnection() {
+        reconnectTask?.cancel(); reconnectTask = nil
+        awaitingApproval = false
         attempt = UUID()
+        pointerQueue = PointerQueue()
+        sendingPointer = false
         closeLiveKeyboard()
         tvKeyboardFocused = false
         foregroundAppID = nil; companionFocusedApp = nil
@@ -144,14 +225,17 @@ enum SecretStore {
         if !demo { appLibrary = AppLibrary(favoriteIDs: appLibrary.favoriteIDs) }
         certificate = nil
         textSession?.invalidateAndCancel(); textSession = nil
-        worker?.cancel(); timeout?.cancel()
+        worker?.cancel(); timeout?.cancel(); pointerMonitor?.cancel(); pointerMonitor = nil
         control?.cancel(with: .goingAway, reason: nil); pointer?.cancel(with: .goingAway, reason: nil)
         session?.invalidateAndCancel()
         control = nil; pointer = nil; session = nil; endpoint = nil
-        ready = demo; connecting = false; pending.removeAll(); mutedKnown = false
+        resetPlaybackRequest()
+        ready = demo; connecting = false; pending.removeAll()
         status = demo ? "Demo • no TV connection" : "Not connected"
     }
     func connect() {
+        guard !demo else { return }
+        retryDelay = 1
         connect(approvedCertificate: nil)
     }
     func pairAgain() {
@@ -159,9 +243,11 @@ enum SecretStore {
     }
     private func connect(approvedCertificate: String?, reusePairingKey: Bool = true) {
         guard !demo else { return }
-        disconnect(); certificate = nil; notice = ""
+        closeConnection(); notice = ""
         do {
             let tv = try TVEndpoint(host)
+            // An interrupted explicit re-pair must not silently fall back to the old credentials.
+            defaults.set(approvedCertificate != nil || !reusePairingKey, forKey: "tvReconnectPaused")
             endpoint = tv
             defaults.set(host, forKey: "tvHost")
             libraryHost = tv.host
@@ -179,21 +265,26 @@ enum SecretStore {
                 }
             }
             let configuration = URLSessionConfiguration.ephemeral
-            configuration.waitsForConnectivity = true
             let session = URLSession(configuration: configuration, delegate: trust, delegateQueue: nil)
             self.session = session
-            let socket = session.webSocketTask(with: tv.url)
+            let socket = makeSocket(session, tv.url)
             control = socket; connecting = true; status = "Connecting…"; socket.resume()
             worker = Task { [weak self] in
                 guard let self else { return }
                 do { try await self.run(socket, tv: tv, session: session, trust: trust, key: key, attempt: current) }
                 catch let error as RemoteError { if self.attempt == current { self.fail(error.localizedDescription) } }
-                catch { if self.attempt == current { self.fail(self.certificate == nil ? "Connection ended. Check Wi-Fi, TV approval, and retry." : "Review the TV certificate before pairing.") } }
+                catch {
+                    guard self.attempt == current else { return }
+                    let domain = (error as NSError).domain
+                    self.fail("TV connection ended. Check the TV and Wi-Fi.",
+                              retry: domain == NSURLErrorDomain || domain == NSPOSIXErrorDomain)
+                }
             }
             timeout = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 40_000_000_000)
                 guard !Task.isCancelled, let self, self.attempt == current, !self.ready else { return }
-                self.fail("Pairing timed out. A protocol response does not confirm a visible TV prompt. Retry when the TV is ready.")
+                self.fail(self.awaitingApproval ? "TV approval timed out. Connect again when the TV is ready." : "The TV connection timed out.",
+                          retry: !self.awaitingApproval)
             }
         } catch { notice = error.localizedDescription }
     }
@@ -210,7 +301,9 @@ enum SecretStore {
             guard attempt == current else { return }
             try pairing.receive(text)
             switch pairing.phase {
-            case .awaitingApproval: status = "Awaiting TV approval • check TV screen"
+            case .awaitingApproval:
+                awaitingApproval = true
+                status = "Awaiting TV approval • check TV screen"
             case .failed(let reason): throw RemoteError.message(reason)
             case .ready:
                 guard let fingerprint = trust.fingerprint, let key = pairing.key else {
@@ -218,6 +311,8 @@ enum SecretStore {
                 }
                 try SecretStore.save(key, as: "pairing:" + tv.host)
                 try SecretStore.save(fingerprint, as: "certificate:" + tv.host)
+                awaitingApproval = false
+                defaults.removeObject(forKey: "tvReconnectPaused")
                 try await socket.send(.string(Wire.request(id: "pointer", uri: "com.webos.service.networkinput/getPointerInputSocket")))
                 try await establishPointer(socket, tv: tv, session: session, attempt: current)
                 return
@@ -236,14 +331,23 @@ enum SecretStore {
             guard message["id"] as? String == "pointer" else { continue }
             let payload = message["payload"] as? [String: Any] ?? [:]
             guard message["type"] as? String != "error", let path = payload["socketPath"] as? String else { throw RemoteError.message("TV denied pointer controls.") }
-            let pointer = session.webSocketTask(with: try tv.pointerURL(path))
+            let pointer = makeSocket(session, try tv.pointerURL(path))
             self.pointer = pointer; pointer.resume()
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 pointer.sendPing { error in if let error { continuation.resume(throwing: error) } else { continuation.resume() } }
             }
             guard attempt == current else { return }
+            // The TV can close the pointer socket independently while the remote is idle.
+            pointerMonitor = Task { [weak self] in
+                do {
+                    while !Task.isCancelled { _ = try await pointer.receive() }
+                } catch {
+                    if let self, self.attempt == current { self.fail("Pointer connection ended.", retry: true) }
+                }
+            }
+            retryDelay = 1
+            wakeNotice = ""
             ready = true; connecting = false; status = "Connected to LG TV"; timeout?.cancel()
-            try await request("audio/getMute", purpose: "audioStatus")
             refreshApps()
             refreshInputs()
             try await socket.send(.string(Wire.subscribe(id: "foreground", uri: "com.webos.applicationManager/getForegroundAppInfo")))
@@ -270,6 +374,16 @@ enum SecretStore {
                     continue
                 }
                 guard let purpose = pending.removeValue(forKey: id) else { continue }
+                if id == playbackRequestID {
+                    resetPlaybackRequest()
+                    if purpose == "playbackState" {
+                        let players = payload["foregroundAppInfo"] as? [[String: Any]] ?? []
+                        if !rejected, let action = PlaybackAction.toggle(players, foreground: foregroundAppID) {
+                            setPlayback(action)
+                        } else { choosePlayback = true }
+                    } else if rejected { notice = "The TV app rejected the playback command." }
+                    continue
+                }
                 if purpose == "liveText" {
                     finishKeyboardReply(id, error: rejected ? RemoteError.message("The TV rejected text input. Check the TV field before typing again.") : nil)
                     continue
@@ -288,18 +402,30 @@ enum SecretStore {
                     continue
                 }
                 if json["type"] as? String == "error" || payload["returnValue"] as? Bool == false { notice = "TV rejected \(purpose)." }
-                if purpose == "audioStatus", let value = payload["mute"] as? Bool { muted = value; mutedKnown = true }
             }
             return
         }
     }
-    private func fail(_ message: String) {
+    private func fail(_ message: String, retry: Bool = false) {
         let certificate = certificate
         let tv = endpoint
-        disconnect(); self.certificate = certificate
+        let retryTransport = retry && !awaitingApproval && certificate == nil
+        if !retryTransport { wakeNotice = ""; defaults.set(true, forKey: "tvReconnectPaused") }
+        closeConnection(); self.certificate = certificate
         if certificate != nil { endpoint = tv }
         status = certificate == nil ? "Not connected" : "TV certificate changed"
         notice = message
+        guard retryTransport, canReconnect else { return }
+        let delay = retryDelay
+        retryDelay = min(delay * 2, 30)
+        connecting = true
+        status = "Reconnecting in \(delay)s…"
+        reconnectTask = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000) }
+            catch { return }
+            guard !Task.isCancelled, let self, self.canReconnect else { return }
+            self.connect(approvedCertificate: nil)
+        }
     }
     private func request(_ uri: String, payload: [String: Any] = [:], purpose: String? = nil, id: String? = nil) async throws {
         guard let control, ready else { throw RemoteError.message("Connect to the TV first.") }
@@ -316,39 +442,80 @@ enum SecretStore {
             openTVKeyboard()
             return
         }
-        if demo { notice = "Demo: \(button.rawValue)"; return }
-        guard ready, let pointer else { return }
-        let current = attempt
-        Task { do { try await pointer.send(.string(button.frame)) } catch { if attempt == current { fail("Pointer connection ended. Reconnect to the TV.") } } }
+        sendPointer(.button(button))
     }
-    func volume(up: Bool) {
-        if demo { notice = up ? "Demo: Volume up" : "Demo: Volume down"; return }
-        Task { do { try await request(up ? "audio/volumeUp" : "audio/volumeDown") } catch { fail("Volume command could not be sent.") } }
-    }
-    func mute() {
-        if demo { notice = "Demo: Mute"; return }
-        // Query first: external remotes may have changed mute since the last command.
-        guard !muteBusy else { return }
-        muteBusy = true
+
+    func sendPointer(_ command: PointerCommand) {
+        guard ready else { return }
+        if demo {
+            switch command {
+            case .move: if notice != "Demo: Cursor moved" { notice = "Demo: Cursor moved" }
+            case .click: notice = "Demo: Cursor click"
+            case let .button(button): notice = "Demo: \(button.rawValue)"
+            }
+            return
+        }
+        guard let pointer else { return }
+        pointerQueue.append(command)
+        guard !sendingPointer else { return }
+        sendingPointer = true
         let current = attempt
         Task {
-            defer { muteBusy = false }
             do {
-                mutedKnown = false
-                try await request("audio/getMute", purpose: "audioStatus")
-                for _ in 0..<30 {
-                    try await Task.sleep(nanoseconds: 100_000_000)
-                    guard current == attempt, ready else { return }
-                    if mutedKnown { try await request("audio/setMute", payload: ["mute": !muted]); return }
+                while current == attempt, let frame = pointerQueue.nextFrame() {
+                    try await pointer.send(.string(frame))
                 }
-                notice = "Could not read TV mute status. Try again."
-            } catch { notice = "Mute command could not be sent." }
+                if current == attempt { sendingPointer = false }
+            } catch {
+                if current == attempt { fail("Pointer connection ended.", retry: true) }
+            }
         }
     }
-    func playback(play: Bool) {
-        if demo { notice = play ? "Demo: Play" : "Demo: Pause"; return }
-        Task { do { try await request(play ? "media.controls/play" : "media.controls/pause") } catch { notice = "Playback command could not be sent." } }
+    func togglePlayback() {
+        guard ready, !playbackBusy else { return }
+        if demo { setPlayback(demoPlaying ? .pause : .play); return }
+        sendPlaybackRequest(nil)
     }
+
+    func setPlayback(_ action: PlaybackAction) {
+        guard ready, !playbackBusy else { return }
+        if demo {
+            demoPlaying = action == .play
+            notice = demoPlaying ? "Demo: Play" : "Demo: Pause"
+            return
+        }
+        sendPlaybackRequest(action)
+    }
+
+    private func sendPlaybackRequest(_ action: PlaybackAction?) {
+        let id = UUID().uuidString
+        playbackRequestID = id
+        playbackTimeout = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return }
+            guard let self, self.playbackRequestID == id else { return }
+            self.resetPlaybackRequest()
+            if action == nil { self.choosePlayback = true }
+            else { self.notice = "Playback was not confirmed. Check the TV before trying again." }
+        }
+        Task {
+            guard playbackRequestID == id else { return }
+            let uri = action.map { "media.controls/" + $0.rawValue } ?? "com.webos.media/getForegroundAppInfo"
+            do { try await request(uri, purpose: action == nil ? "playbackState" : "playbackCommand", id: id) }
+            catch {
+                guard playbackRequestID == id else { return }
+                resetPlaybackRequest()
+                notice = "Playback request could not be sent."
+            }
+        }
+    }
+
+    private func resetPlaybackRequest() {
+        if let id = playbackRequestID { pending.removeValue(forKey: id) }
+        playbackTimeout?.cancel(); playbackTimeout = nil
+        playbackRequestID = nil
+        choosePlayback = false
+    }
+
     func launch(_ app: InstalledApp) {
         guard installedApps.contains(where: { $0.id == app.id }) else { notice = "Refresh apps before launching this app."; return }
         if demo { notice = "Demo: \(app.title)"; return }
@@ -506,6 +673,7 @@ extension RemoteModel {
     func applyForegroundApp(_ payload: [String: Any]) {
         guard let id = payload["appId"] as? String, !id.isEmpty else { return }
         if let previous = foregroundAppID, previous != id {
+            resetPlaybackRequest()
             closeLiveKeyboard(); tvKeyboardFocused = false; companionFocusedApp = nil
         }
         foregroundAppID = id

@@ -6,8 +6,9 @@ A native iPhone remote for LG webOS TVs, built with SwiftUI. Soflick connects di
 
 ## Features
 
-- Swipe navigation and directional buttons, focused-item OK, Back and Home.
-- Volume, mute, and separate Play and Pause controls.
+- Slide on the touchpad to move the TV cursor and tap to click. Use OK to activate the focused item, or use Back and Home.
+- Volume up/down, tap the speaker to mute or unmute, and one Play/Pause button. If the active TV app does not report its playback state, the button offers a choice of Play or Pause.
+- Wake a TV from standby by tapping a TV control.
 - Search and launch installed apps; choose and reorder favorites for each TV.
 - List and switch HDMI and other external inputs.
 - Type into supported TV fields with the iPhone keyboard, including Simplified Chinese Pinyin.
@@ -30,6 +31,8 @@ The keyboard opens when the TV reports a focused native text field. Committed ed
 4. Build and run. The installed app is named **Soflick**.
 5. Open Connection settings, enter your TV's address, connect, and approve pairing on the TV.
 
+For Wake-on-LAN, enable **TV On With Mobile → Turn On via Wi-Fi** on a supported LG TV and enter the MAC address of its active Ethernet or Wi-Fi adapter in Soflick’s **Connection settings**. With the TV in standby, tap any TV control, including Apps, Inputs, Keyboard or the touchpad. Wait for **Connected to LG TV** before pressing the command you want. Opening Soflick, reconnecting, editing settings and dragging the touchpad leave the TV asleep. [LG setup guidance](https://www.lg.com/us/support/help-library/lg-tv-how-to-set-up-the-lg-thinq-app-on-your-lg-smart-tv--20152745625356)
+
 The Xcode project, scheme and internal module retain the `WebOSRemote` name. No third-party app dependencies are required.
 
 To explore the UI without a TV, add `--demo` under the scheme's Run arguments. Demo controls and typing produce local feedback without connecting to a TV.
@@ -46,9 +49,9 @@ Native app and demo UI tests are included in the Xcode scheme. See [simulator te
 
 ## Compatibility and privacy
 
-Soflick uses the TV's local SSAP WebSocket and pointer services. Pairing credentials and the TV certificate fingerprint are stored in device-only Keychain items. A changed TV certificate requires explicit approval and fresh pairing. The app disconnects when it enters the background.
+Soflick uses the TV's local SSAP WebSocket and pointer services. Pairing credentials and the TV certificate fingerprint are stored in device-only Keychain items. A changed TV certificate requires explicit approval and fresh pairing. Soflick reconnects to the saved TV when you open the app or return to it. It retries a dropped connection while you use the remote. Choosing **Disconnect** pauses automatic connections until you choose **Connect to TV**.
 
-Text input depends on the TV app reporting a native editable field. Custom keyboards, including some YouTube search interfaces, may not support this flow. Automatic discovery, waking a powered-off TV, Siri integration and lock-screen controls are not implemented. Hardware behavior varies by TV, firmware and app; simulator results do not establish compatibility with every device.
+Text input depends on the TV app reporting a native editable field. Custom keyboards, including some YouTube search interfaces, may not support this flow. Automatic discovery, Siri integration and lock-screen controls are not implemented. Hardware behavior varies by TV, firmware and app; simulator results do not establish compatibility with every device.
 
 See [connection and device validation](docs/device-validation.md) for setup, certificate handling and a hardware checklist. Legacy companion transport code remains in the core module, but the normal UI uses native TV input and does not require a TV helper app.
 

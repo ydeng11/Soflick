@@ -18,7 +18,13 @@ Later connections and the pointer socket require the saved certificate. If the c
 
 If previously granted permissions do not allow keyboard or input operations, choose **Pair again for input access** and approve the new TV prompt. Optional permission failures should not erase known favorites or disable ordinary controls.
 
-The app disconnects when it enters the background. Reconnect manually after returning.
+Soflick closes its sockets in the background and reconnects to the saved TV when you return or relaunch. If the TV or Wi-Fi is temporarily unavailable, the remote retries while open, with delays increasing to 30 seconds. Choosing **Disconnect** pauses reconnection across launches until you choose **Connect to TV**. A rejected pairing or changed certificate requires your attention.
+
+## Wake-on-LAN
+
+In Connection settings, enter the MAC address shown for the TV’s active network adapter. Soflick saves it for the entered IPv4 address. Clear the field to disable wake, or choose Disconnect to pause both wake and reconnection. The TV must have standby network wake enabled and share a subnet with the phone.
+
+A TV-control tap while disconnected sends the 102-byte magic packet on UDP port 9. The sender tries the TV’s IP and the local subnet broadcast address. Standard iOS signing supports unicast. Delivery after the TV’s address resolution entry expires depends on whether its standby adapter still answers ARP. For broadcast delivery on iPhone, enable Multicast Networking for the app’s signing team and target, and sign with a provisioning profile that includes the entitlement. [Apple local network requirements](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 
 ## Apps, inputs and favorites
 
@@ -39,8 +45,9 @@ Custom app keyboards may not report native focus. In particular, YouTube search 
 ## Hardware validation checklist
 
 - Approve pairing on the intended TV; confirm reconnect with Soflick's own saved credentials.
-- Check all navigation directions, swipes, focused-item OK, Back and Home.
-- Check volume up/down, mute, Play and Pause during playback.
+- Put the configured TV in standby. Open Soflick, open and close Connection settings, then drag the touchpad. Confirm the TV stays asleep through connection retries. Tap Volume up, confirm the TV wakes without changing the volume, wait for the connected status, then tap again and confirm the volume changes. Repeat after a longer standby to check wake reliability on your network.
+- Slide slowly, quickly and diagonally on the touchpad. Check that the TV cursor follows during the drag, lifting stops movement, and tapping selects the item under the cursor. Also check focused-item OK, Back and Home.
+- Tap + and − and confirm the TV volume rises and falls. Tap the speaker twice to mute and unmute. During a video, tap Play/Pause twice and confirm pause then resume. Pause with the TV remote and check that the next phone tap resumes.
 - Search and launch an installed app, choose/reorder favorites and reconnect.
 - Switch an external input and return to the desired app.
 - Focus a native TV field, commit text, delete/retype and submit exactly once.
@@ -48,4 +55,4 @@ Custom app keyboards may not report native focus. In particular, YouTube search 
 - Check app/field changes and a disconnect during typing.
 - Test custom search keyboards separately and record the TV model, firmware, app version and visible outcome.
 
-Soflick does not implement automatic TV discovery, waking a powered-off TV, Siri shortcuts, lock-screen controls or a keyboard popup while the app is closed.
+Soflick does not implement automatic TV discovery, Siri shortcuts, lock-screen controls or a keyboard popup while the app is closed.

@@ -7,7 +7,11 @@ import SwiftUI
         WindowGroup {
             RemoteView(model: model)
                 .preferredColorScheme(.dark)
-                .onChange(of: phase) { value in if value == .background { model.disconnect() } }
+                .onAppear { if phase == .active { model.didBecomeActive() } }
+                .onChange(of: phase) { value in
+                    if value == .active { model.didBecomeActive() }
+                    if value == .background { model.didEnterBackground() }
+                }
         }
     }
 }
@@ -19,7 +23,8 @@ struct RemoteView: View {
     }
     @State private var sheet: Sheet?
     @State private var keyboardPresented = false
-    @State private var dragOrigin = CGSize.zero
+    @State private var playbackChoicesPresented = false
+    private var remoteNotice: String { model.wakeNotice.isEmpty ? model.notice : model.wakeNotice }
     private let accent = Color(red: 0.65, green: 0.88, blue: 0.77)
     var body: some View {
         NavigationStack {
@@ -35,29 +40,39 @@ struct RemoteView: View {
                         Button { sheet = .connection } label: { Image(systemName: "slider.horizontal.3").font(.title3).padding(12).background(.white.opacity(0.08), in: Circle()) }
                             .accessibilityLabel("Connection settings")
                     }
-                    if !model.notice.isEmpty { Text(model.notice).font(.footnote).foregroundStyle(accent).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("notice") }
+                    if !remoteNotice.isEmpty { Text(remoteNotice).font(.footnote).foregroundStyle(accent).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("notice") }
                     touchpad
                     HStack(spacing: 16) {
                         control("Back", icon: "chevron.backward") { model.press(.back) }
+                        Button { model.performRemoteAction { model.press(.ok) } } label: {
+                            Text("OK").font(.headline).foregroundStyle(accent)
+                                .frame(maxWidth: .infinity, minHeight: 54)
+                                .contentShape(Rectangle())
+                        }
                         control("Home", icon: "house.fill") { model.press(.home) }
                         control("Keyboard", icon: "keyboard") { model.openTVKeyboard(); keyboardPresented = true }
                     }
-                    .disabled(!model.ready)
+                    .disabled(!model.remoteControlsEnabled)
                     HStack(spacing: 16) {
-                        Button { sheet = .apps } label: { Label("Apps", systemImage: "square.grid.2x2") }
+                        Button { model.performRemoteAction { sheet = .apps } } label: { Label("Apps", systemImage: "square.grid.2x2") }
                         Spacer()
-                        Button { sheet = .inputs } label: { Label("Inputs", systemImage: "cable.connector") }
-                    }.disabled(!model.ready)
+                        Button { model.performRemoteAction { sheet = .inputs } } label: { Label("Inputs", systemImage: "cable.connector") }
+                    }.disabled(!model.remoteControlsEnabled)
                     HStack(spacing: 16) {
                         HStack(spacing: 0) {
-                            control("Volume down", icon: "minus") { model.volume(up: false) }
-                            Image(systemName: "speaker.wave.2.fill").foregroundStyle(.secondary)
-                            control("Volume up", icon: "plus") { model.volume(up: true) }
+                            control("Volume down", icon: "minus") { model.press(.volumeDown) }
+                            control("Mute", icon: "speaker.wave.2.fill") { model.press(.mute) }
+                            control("Volume up", icon: "plus") { model.press(.volumeUp) }
                         }.background(.white.opacity(0.06), in: Capsule())
-                        control("Mute", icon: "speaker.slash.fill") { model.mute() }
-                        control("Play", icon: "play.fill") { model.playback(play: true) }
-                        control("Pause", icon: "pause.fill") { model.playback(play: false) }
-                    }.disabled(!model.ready)
+                        control("Play/Pause", icon: "playpause.fill") { model.togglePlayback() }
+                            .disabled(model.playbackBusy)
+                            .confirmationDialog("The TV app did not report its playback state.",
+                                                isPresented: $playbackChoicesPresented, titleVisibility: .visible) {
+                                Button("Play") { model.setPlayback(.play) }
+                                Button("Pause") { model.setPlayback(.pause) }
+                                Button("Cancel", role: .cancel) {}
+                            }
+                    }.disabled(!model.remoteControlsEnabled)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("FAVORITES").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
@@ -66,14 +81,14 @@ struct RemoteView: View {
                                 .accessibilityLabel("Edit favorites")
                         }
                         if model.appsLoading { ProgressView("Loading apps…").font(.footnote) }
-                        if model.favoriteApps.isEmpty && !model.appsLoading {
+                        if model.remoteShortcuts.isEmpty && !model.appsLoading {
                             Button(model.appsError == nil ? "Choose favorites" : "Apps unavailable • Retry") { sheet = .favorites }
                                 .font(.subheadline).foregroundStyle(accent)
                         }
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
-                                ForEach(model.favoriteApps) { app in
-                                    Button { model.launch(app) } label: {
+                                ForEach(model.remoteShortcuts) { app in
+                                    Button { model.performRemoteAction { model.launch(app) } } label: {
                                         VStack(spacing: 10) {
                                             Image(systemName: TVApp(rawValue: app.id).map { icon($0) } ?? "app.fill").font(.title2).foregroundStyle(accent).frame(width: 54, height: 50).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
                                             Text(app.title).font(.caption).lineLimit(1)
@@ -81,7 +96,7 @@ struct RemoteView: View {
                                     }.accessibilityLabel(app.title).accessibilityIdentifier("shortcut-" + app.id)
                                 }
                             }.padding(.vertical, 2)
-                        }.disabled(!model.ready)
+                        }.disabled(!model.remoteControlsEnabled)
                     }
                     if !model.ready {
                         Button("Set up TV connection") { sheet = .connection }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
@@ -110,6 +125,7 @@ struct RemoteView: View {
                 case .inputs: InputsView(model: model)
                 }
             }
+            .onReceive(model.$choosePlayback) { playbackChoicesPresented = $0 }
             .onChange(of: model.keyboardSession?.id) { _ in
                 if model.keyboardSession == nil { keyboardPresented = false }
                 else { presentAutomaticKeyboard() }
@@ -123,37 +139,21 @@ struct RemoteView: View {
         ZStack {
             RoundedRectangle(cornerRadius: 36).fill(LinearGradient(colors: [.white.opacity(0.12), .white.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay(RoundedRectangle(cornerRadius: 36).stroke(.white.opacity(0.08)))
-            VStack {
-                control("Up", icon: "chevron.up") { model.press(.up) }
-                Spacer()
-                HStack {
-                    control("Left", icon: "chevron.left") { model.press(.left) }
-                    Spacer()
-                    Button { model.press(.ok) } label: {
-                        Text("OK").font(.title3.weight(.semibold)).foregroundStyle(accent).frame(width: 76, height: 76).background(.white.opacity(0.04), in: Circle())
-                    }.accessibilityLabel("OK")
-                    Spacer()
-                    control("Right", icon: "chevron.right") { model.press(.right) }
-                }
-                Spacer()
-                control("Down", icon: "chevron.down") { model.press(.down) }
-            }.padding(8)
+            VStack(spacing: 10) {
+                Image(systemName: "cursorarrow").font(.title2).foregroundStyle(accent)
+                Text("Slide to move · Tap to click").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .accessibilityHidden(true)
+            CursorTouchpad { command in
+                if case .click = command { model.performRemoteAction { model.sendPointer(command) } }
+                else { model.sendPointer(command) }
+            }
         }
         .frame(height: 270)
-        .contentShape(RoundedRectangle(cornerRadius: 36))
-        // Claim drags before the surrounding scroll view; navigation still waits for 32 points.
-        .highPriorityGesture(DragGesture(minimumDistance: 10).onChanged { value in
-            guard model.ready else { return }
-            let dx = value.translation.width - dragOrigin.width
-            let dy = value.translation.height - dragOrigin.height
-            guard max(abs(dx), abs(dy)) >= 32 else { return }
-            model.press(abs(dx) > abs(dy) ? (dx > 0 ? .right : .left) : (dy > 0 ? .down : .up))
-            dragOrigin = value.translation
-        }.onEnded { _ in dragOrigin = .zero })
-        .disabled(!model.ready)
+        .disabled(!model.remoteControlsEnabled)
     }
     private func control(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.title3.weight(.medium)).frame(maxWidth: .infinity).frame(minWidth: 44, minHeight: 54).contentShape(Rectangle()) }.accessibilityLabel(label)
+        Button { model.performRemoteAction(action) } label: { Image(systemName: icon).font(.title3.weight(.medium)).frame(maxWidth: .infinity).frame(minWidth: 44, minHeight: 54).contentShape(Rectangle()) }.accessibilityLabel(label)
     }
     private func icon(_ app: TVApp) -> String {
         switch app { case .youTube: return "play.rectangle.fill"; case .biliTV: return "tv"; case .wren: return "globe"; case .nuvio: return "film.stack"; case .jellyfin: return "play.display" }
@@ -178,6 +178,18 @@ struct ConnectionView: View {
                         Text(model.host).font(.headline)
                         Text(certificate).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
                         Button("Approve certificate and pair again") { model.approveCertificate() }
+                    }
+                }
+                if !model.demo {
+                    Section("Wake-on-LAN") {
+                        TextField("TV MAC address", text: $model.wakeMAC)
+                            .keyboardType(.asciiCapable).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                            .disabled((try? TVEndpoint(model.host)) == nil)
+                        if !model.wakeMAC.isEmpty && WakePacket(model.wakeMAC) == nil {
+                            Text("Enter the six pairs from the TV’s MAC address, such as 02:11:22:33:44:55.").font(.footnote)
+                        } else {
+                            Text("Enter the MAC address for the TV’s active network connection and enable TV On With Mobile on the TV. Clear the address to turn off wake.").font(.footnote)
+                        }
                     }
                 }
                 Section("TV keyboard") {

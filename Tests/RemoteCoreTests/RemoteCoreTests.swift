@@ -17,6 +17,47 @@ final class RemoteCoreTests: XCTestCase {
             XCTAssertThrowsError(try tv.pointerURL(url))
         }
     }
+    func testPendingMotionCombinesBothAxesWithoutOvertakingClicksOrButtons() {
+        var queue = PointerQueue()
+        queue.append(.move(dx: 1.25, dy: -4))
+        queue.append(.move(dx: 2, dy: 1))
+        queue.append(.click)
+        queue.append(.move(dx: -1, dy: 0.5))
+        queue.append(.button(.back))
+
+        XCTAssertEqual(queue.nextFrame(), "type:move\ndx:3.25\ndy:-3.0\ndown:0\n\n")
+        XCTAssertEqual(queue.nextFrame(), "type:click\n\n", "Tap must select where the preceding drag landed")
+        XCTAssertEqual(queue.nextFrame(), "type:move\ndx:-1.0\ndy:0.5\ndown:0\n\n")
+        XCTAssertEqual(queue.nextFrame(), RemoteButton.back.frame)
+        XCTAssertNil(queue.nextFrame())
+    }
+
+    func testVolumeRockerSendsOneNativeRemoteKeyPerTap() {
+        var queue = PointerQueue()
+        for key in [RemoteButton.volumeUp, .volumeDown, .mute] { queue.append(.button(key)) }
+        for name in ["VOLUMEUP", "VOLUMEDOWN", "MUTE"] {
+            XCTAssertEqual(queue.nextFrame(), "type:button\nname:\(name)\n\n")
+        }
+        XCTAssertNil(queue.nextFrame())
+    }
+
+    func testPlaybackToggleUsesOnlyTheActivePlayersReportedState() {
+        let players = [["appId": "music", "playState": "paused"], ["appId": "netflix", "playState": "playing"]]
+        XCTAssertEqual(PlaybackAction.toggle(players, foreground: "netflix"), .pause)
+        XCTAssertEqual(PlaybackAction.toggle(players, foreground: "music"), .play)
+        XCTAssertNil(PlaybackAction.toggle(players, foreground: nil), "Two different players cannot determine a single toggle action")
+        XCTAssertNil(PlaybackAction.toggle(players, foreground: "browser"))
+        XCTAssertNil(PlaybackAction.toggle([["playState": "starting"]], foreground: nil))
+        XCTAssertNil(PlaybackAction.toggle([], foreground: nil))
+        XCTAssertEqual(PlaybackAction.toggle([["appId": "netflix", "playState": "paused"]], foreground: nil), .play)
+    }
+
+    func testStationaryFingerProducesNoPointerTraffic() {
+        var queue = PointerQueue()
+        queue.append(.move(dx: 0, dy: 0))
+        XCTAssertNil(queue.nextFrame())
+    }
+
     func testRegistrationUsesOwnKeyAndUnsignedMinimalManifest() throws {
         let data = try Wire.registration(key: "own-key").data(using: .utf8)!
         let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
@@ -55,8 +96,8 @@ final class RemoteCoreTests: XCTestCase {
         XCTAssertEqual(RemoteButton.home.frame, "type:button\nname:HOME\n\n")
         XCTAssertTrue(try Wire.request(id: "play", uri: "media.controls/play").contains("ssap://media.controls/play"))
         XCTAssertEqual(Set(TVApp.allCases.map(\.rawValue)), Set(["youtube.leanback.v4", "com.biliwebos.app", "org.sostk.wpebrowser", "space.nuvio.webos", "org.jellyfin.webos"]))
-        let request = try Wire.request(id: "1", uri: "audio/volumeUp")
-        XCTAssertTrue(request.contains("ssap://audio/volumeUp"))
+        let request = try Wire.request(id: "1", uri: "com.webos.media/getForegroundAppInfo")
+        XCTAssertTrue(request.contains("ssap://com.webos.media/getForegroundAppInfo"))
     }
     func testMarkedTextCannotEscapeEvenIfSendIsPressed() throws {
         XCTAssertThrowsError(try CommittedText.snapshot("zhong", marked: true))

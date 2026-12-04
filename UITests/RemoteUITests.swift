@@ -62,31 +62,67 @@ final class RemoteUITests: XCTestCase {
         netflix.tap()
         XCTAssertTrue(app.staticTexts["Demo: Netflix"].exists, "Discovered apps outside the text adapter list must launch")
     }
-    func testTouchpadSwipesMoveFocusInAllDirectionsAndPreserveOK() {
+    func testTouchpadMovesTheCursorWithoutScrollingAndTapsSelect() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         app.launch()
-        app.buttons["OK"].tap() // Keep the feedback row present before measuring the pad.
-        XCTAssertTrue(app.staticTexts["Demo: ENTER"].waitForExistence(timeout: 2))
-        for (dx, dy, expected) in [(110.0, 0.0, "RIGHT"), (-110.0, 0.0, "LEFT"), (0.0, -110.0, "UP"), (0.0, 110.0, "DOWN")] {
-            let before = app.buttons["OK"].frame
-            let start = app.buttons["OK"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)))
-            XCTAssertTrue(app.staticTexts["Demo: \(expected)"].waitForExistence(timeout: 2), "Swipe must move focus without scrolling the remote away")
-            XCTAssertEqual(app.buttons["OK"].frame.minY, before.minY, accuracy: 2, "Touchpad swipes must not scroll the page")
-            let screenshot = XCTAttachment(screenshot: app.screenshot())
-            screenshot.name = "Swipe \(expected)"
-            screenshot.lifetime = .keepAlways
-            add(screenshot)
+        let pad = app.buttons["Cursor touchpad"]
+        XCTAssertTrue(pad.waitForExistence(timeout: 2))
+        for delta in [CGVector(dx: 85, dy: -65), CGVector(dx: -50, dy: 90)] {
+            pad.tap()
+            XCTAssertTrue(app.staticTexts["Demo: Cursor click"].exists)
+            let before = pad.frame
+            let start = pad.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(delta))
+            XCTAssertTrue(app.staticTexts["Demo: Cursor moved"].exists, "Lifting after a drag must leave the cursor at its destination without clicking")
+            XCTAssertEqual(pad.frame.minY, before.minY, accuracy: 2, "A vertical drag inside the pad must control the TV without scrolling the remote")
         }
-        app.buttons["OK"].tap()
-        XCTAssertTrue(app.staticTexts["Demo: ENTER"].exists, "Navigation gestures must preserve tap-to-select")
     }
+    func testVolumeRockerAndSinglePlaybackButton() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        app.launch()
+        for (label, result) in [("Volume up", "VOLUMEUP"), ("Volume down", "VOLUMEDOWN"),
+                                ("Mute", "MUTE"), ("Play/Pause", "Pause"), ("Play/Pause", "Play")] {
+            let button = app.buttons[label]
+            XCTAssertTrue(button.isHittable)
+            button.tap()
+            XCTAssertTrue(app.staticTexts["Demo: " + result].exists)
+        }
+        XCTAssertFalse(app.buttons["Play"].exists)
+        XCTAssertFalse(app.buttons["Pause"].exists)
+    }
+
+    func testConfiguredSleepingTVOffersRemoteControlsWithoutWakingFromSettings() {
+        let app = XCUIApplication()
+        let host = "192.168.254.237"
+        app.launchArguments = ["-tvHost", host, "-wakeMAC." + host, "02:00:00:12:34:56", "-tvReconnectPaused", "NO"]
+        app.launch()
+        for label in ["OK", "Home", "Back", "Keyboard", "Apps", "Inputs", "Cursor touchpad", "Volume up", "Volume down", "Mute", "Play/Pause"] {
+            XCTAssertTrue(app.buttons[label].isEnabled, label)
+        }
+        app.buttons["Connection settings"].tap()
+        XCTAssertTrue(app.textFields["TV MAC address"].exists)
+        app.buttons["Done"].tap()
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Wake requested'")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Join the same local network'")).firstMatch.exists)
+        app.buttons["Keyboard"].tap()
+        let feedback = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Wake requested' OR label BEGINSWITH 'Join the same local network' OR label BEGINSWITH 'Wake request failed'")).firstMatch
+        XCTAssertTrue(feedback.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.otherElements["tvKeyboardPanel"].exists, "The wake-up press must not also open an editor")
+    }
+
     func testDisconnectedControlsAndSetupAreHonest() {
         let app = XCUIApplication()
+        app.launchArguments = ["-tvReconnectPaused", "YES"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Not connected"].exists)
+        for label in ["Volume up", "Volume down", "Mute", "Play/Pause"] {
+            XCTAssertFalse(app.buttons[label].isEnabled)
+        }
         XCTAssertFalse(app.buttons["OK"].isEnabled)
+        XCTAssertFalse(app.buttons["Cursor touchpad"].isEnabled)
         app.buttons["Connection settings"].tap()
         XCTAssertTrue(app.buttons["Connect to TV"].exists)
         XCTAssertFalse(app.staticTexts["TV Keyboard link"].exists)

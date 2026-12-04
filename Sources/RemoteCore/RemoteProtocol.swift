@@ -40,8 +40,23 @@ public enum TVApp: String, CaseIterable, Identifiable, Codable {
 public enum RemoteButton: String, CaseIterable {
     case up = "UP", down = "DOWN", left = "LEFT", right = "RIGHT", ok = "ENTER"
     case back = "BACK", home = "HOME"
+    case volumeUp = "VOLUMEUP", volumeDown = "VOLUMEDOWN", mute = "MUTE"
     public var frame: String { "type:button\nname:\(rawValue)\n\n" }
 }
+enum PlaybackAction: String {
+    case play, pause
+
+    static func toggle(_ players: [[String: Any]], foreground: String?) -> Self? {
+        let matches = foreground.map { id in players.filter { $0["appId"] as? String == id } } ?? players
+        guard matches.count == 1 else { return nil }
+        switch (matches[0]["playState"] as? String)?.lowercased() {
+        case "playing": return .pause
+        case "paused", "stopped": return .play
+        default: return nil
+        }
+    }
+}
+
 public enum Wire {
     public static func registration(key: String?) throws -> String {
         var payload: [String: Any] = ["forcePairing": false, "pairingType": "PROMPT", "manifest": ["manifestVersion": 1, "appVersion": "1.0", "permissions": ["CONTROL_INPUT_JOYSTICK", "CONTROL_AUDIO", "CONTROL_INPUT_MEDIA_PLAYBACK", "LAUNCH", "CONTROL_MOUSE_AND_KEYBOARD", "READ_INSTALLED_APPS", "READ_INPUT_DEVICE_LIST", "CONTROL_INPUT_TV", "CONTROL_INPUT_TEXT", "READ_RUNNING_APPS"]]]

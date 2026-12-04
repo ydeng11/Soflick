@@ -59,7 +59,10 @@ import SwiftUI
         XCTAssertEqual(text, "中文𠮷")
     }
     func testDisconnectDiscardsUnapprovedCertificate() async {
-        let model = RemoteModel(demo: false)
+        let suite = "soflick-certificate-test-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = RemoteModel(demo: false, defaults: defaults)
         model.certificate = "unapproved"
         model.disconnect()
         XCTAssertNil(model.certificate)
@@ -93,8 +96,10 @@ import SwiftUI
         let model = RemoteModel(demo: true)
         model.press(.ok)
         XCTAssertEqual(model.notice, "Demo: ENTER")
-        model.playback(play: false)
+        model.togglePlayback()
         XCTAssertEqual(model.notice, "Demo: Pause")
+        model.togglePlayback()
+        XCTAssertEqual(model.notice, "Demo: Play")
         model.launch(InstalledApp(id: TVApp.wren.rawValue, title: "Wren"))
         XCTAssertEqual(model.notice, "Demo: Wren")
         await model.sendText("zhong", marked: true, app: .biliTV)

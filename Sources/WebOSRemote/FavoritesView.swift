@@ -6,6 +6,12 @@ struct FavoritesView: View {
     var editingFavorites = true
     @State private var query = ""
 
+    private var canUseAppList: Bool { editingFavorites ? model.ready : model.remoteControlsEnabled }
+    private func refresh() {
+        if editingFavorites { model.refreshApps() }
+        else { model.performRemoteAction { model.refreshApps() } }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -20,11 +26,12 @@ struct FavoritesView: View {
                     .disabled(model.appsLoading)
                 } header: { Text("Favorites") } footer: { Text("Drag the handles to reorder. Uncheck an app below to remove it.") } }
 
+                if !model.wakeNotice.isEmpty && !editingFavorites { Text(model.wakeNotice).font(.footnote) }
                 if model.appsLoading { ProgressView("Loading apps…") }
                 if let error = model.appsError {
                     Section {
                         Text(error).font(.footnote)
-                        Button("Retry") { model.refreshApps() }.disabled(!model.ready)
+                        Button("Retry") { refresh() }.disabled(!canUseAppList)
                     }
                 }
                 Section(model.demo ? "Demo apps" : "Installed apps") {
@@ -39,7 +46,7 @@ struct FavoritesView: View {
                         let selected = model.appLibrary.favoriteIDs.contains(app.id)
                         Button {
                             if editingFavorites { model.setFavorite(app.id, selected: !selected) }
-                            else { model.launch(app); dismiss() }
+                            else { model.performRemoteAction { model.launch(app); dismiss() } }
                         } label: {
                             HStack {
                                 Text(app.title).foregroundStyle(.primary)
@@ -50,7 +57,7 @@ struct FavoritesView: View {
                         .accessibilityLabel(app.title)
                         .accessibilityValue(editingFavorites ? (selected ? "Favorite" : "Not a favorite") : "Open app")
                         .accessibilityIdentifier((editingFavorites ? "choose-" : "launch-") + app.id)
-                        .disabled(model.appsLoading || !model.ready)
+                        .disabled(model.appsLoading || !canUseAppList)
                     }
                 }
                 if model.demo { Text("Sample apps for offline UI testing.").font(.footnote).foregroundStyle(.secondary) }
@@ -61,8 +68,8 @@ struct FavoritesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button { model.refreshApps() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                        .accessibilityLabel("Refresh apps").disabled(!model.ready || model.appsLoading)
+                    Button { refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                        .accessibilityLabel("Refresh apps").disabled(!canUseAppList || model.appsLoading)
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
