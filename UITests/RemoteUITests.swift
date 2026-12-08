@@ -27,6 +27,15 @@ final class RemoteUITests: XCTestCase {
         app.keyboards.buttons["Go"].tap()
         XCTAssertTrue(app.staticTexts["Demo: text confirmed"].waitForExistence(timeout: 3))
     }
+    func testDpadMediaAndSettingsKeysReachTheTV() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        app.launch()
+        for (label, notice) in [("Up", "UP"), ("Left", "LEFT"), ("Rewind", "REWIND"), ("Fast forward", "FASTFORWARD"), ("TV settings", "MENU"), ("OK", "ENTER")] {
+            app.buttons[label].tap()
+            XCTAssertTrue(app.staticTexts["Demo: \(notice)"].waitForExistence(timeout: 3), "\(label) must send \(notice)")
+        }
+    }
     func testFavoriteSelectionReorderingAndRelaunchPersistence() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
@@ -173,7 +182,7 @@ final class RemoteUITests: XCTestCase {
         let host = "192.168.254.237"
         app.launchArguments = ["-tvHost", host, "-wakeMAC." + host, "02:00:00:12:34:56", "-tvReconnectPaused", "NO"]
         app.launch()
-        for label in ["OK", "Home", "Back", "Keyboard", "Apps", "Inputs", "Cursor touchpad", "Volume up", "Volume down", "Mute", "Play/Pause"] {
+        for label in ["OK", "Up", "Down", "Left", "Right", "Rewind", "Fast forward", "TV settings", "Home", "Back", "Keyboard", "Apps", "Inputs", "Cursor touchpad", "Volume up", "Volume down", "Mute", "Play/Pause"] {
             XCTAssertTrue(app.buttons[label].isEnabled, label)
         }
         app.buttons["Connection settings"].tap()

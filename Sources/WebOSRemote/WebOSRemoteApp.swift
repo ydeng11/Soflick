@@ -50,14 +50,11 @@ struct RemoteView: View {
                     }
                     if !remoteNotice.isEmpty { Text(remoteNotice).font(.footnote).foregroundStyle(accent).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("notice") }
                     touchpad
+                    dpad
                     HStack(spacing: 16) {
                         control("Back", icon: "chevron.backward") { model.press(.back) }
-                        Button { model.performRemoteAction { model.press(.ok) } } label: {
-                            Text("OK").font(.headline).foregroundStyle(accent)
-                                .frame(maxWidth: .infinity, minHeight: 54)
-                                .contentShape(Rectangle())
-                        }
                         control("Home", icon: "house.fill") { model.press(.home) }
+                        control("TV settings", icon: "gearshape") { model.press(.settings) }
                         control("Keyboard", icon: "keyboard") { model.openTVKeyboard(); keyboardPresented = true }
                     }
                     .disabled(!model.remoteControlsEnabled)
@@ -67,9 +64,8 @@ struct RemoteView: View {
                         Button { model.performRemoteAction { sheet = .inputs } } label: { Label("Inputs", systemImage: "cable.connector") }
                     }.disabled(!model.remoteControlsEnabled)
                     HStack(spacing: 16) {
-                        volumeControls
+                        control("Rewind", icon: "backward.fill") { model.press(.rewind) }
                         control("Play/Pause", icon: "playpause.fill") { model.togglePlayback() }
-                            .frame(width: 56)
                             .disabled(model.playbackBusy)
                             .confirmationDialog("The TV app did not report its playback state.",
                                                 isPresented: $playbackChoicesPresented, titleVisibility: .visible) {
@@ -77,7 +73,9 @@ struct RemoteView: View {
                                 Button("Pause") { model.setPlayback(.pause) }
                                 Button("Cancel", role: .cancel) {}
                             }
+                        control("Fast forward", icon: "forward.fill") { model.press(.fastForward) }
                     }.disabled(!model.remoteControlsEnabled)
+                    volumeControls.disabled(!model.remoteControlsEnabled)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("FAVORITES").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
@@ -136,6 +134,25 @@ struct RemoteView: View {
                 else { presentAutomaticKeyboard() }
             }
         }
+    }
+    private var dpad: some View {
+        let gap = Color.clear.frame(maxWidth: .infinity, minHeight: 54)
+        return VStack(spacing: 4) {
+            HStack(spacing: 4) { gap; control("Up", icon: "chevron.up") { model.press(.up) }; gap }
+            HStack(spacing: 4) {
+                control("Left", icon: "chevron.left") { model.press(.left) }
+                Button { model.performRemoteAction { model.press(.ok) } } label: {
+                    Text("OK").font(.headline).foregroundStyle(accent)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .contentShape(Rectangle())
+                }
+                control("Right", icon: "chevron.right") { model.press(.right) }
+            }
+            HStack(spacing: 4) { gap; control("Down", icon: "chevron.down") { model.press(.down) }; gap }
+        }
+        .frame(maxWidth: 260)
+        .frame(maxWidth: .infinity)
+        .disabled(!model.remoteControlsEnabled)
     }
     private var volumeControls: some View {
         let isMuted = model.muted == true
