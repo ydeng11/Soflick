@@ -114,6 +114,17 @@ import XCTest
         model.applyVolumeStatus(["volumeStatus": ["volume": -1, "muteStatus": false]])
         XCTAssertNil(model.volume, "An external speaker without a level falls back to step buttons")
     }
+    func testReceiverAudioUsesStepButtonsBecauseTheTVIgnoresAbsoluteVolume() {
+        // With sound sent to an AV receiver over HDMI ARC, the TV still reports a level but
+        // ignores audio/setVolume; only the volume keys reach the receiver over HDMI-CEC.
+        let model = RemoteModel(demo: true)
+        model.applyVolumeStatus(["volumeStatus": ["volume": 15, "muteStatus": false, "soundOutput": "external_arc"]])
+        XCTAssertNil(model.volume, "A receiver must get step buttons, not a slider that does nothing")
+        model.applyVolumeStatus(["volumeStatus": ["volume": 15, "muteStatus": false, "soundOutput": "tv_speaker"]])
+        XCTAssertEqual(model.volume, 15, "TV speakers keep the slider")
+        model.applyVolumeStatus(["volumeStatus": ["volume": 15, "soundOutput": "tv_speaker", "adjustVolume": false]])
+        XCTAssertNil(model.volume, "A TV that says its volume is not adjustable gets step buttons")
+    }
     func testSliderDragIsNotPulledBackByTVEchoes() {
         let model = RemoteModel(demo: true)
         model.volumeEditing = true
