@@ -545,6 +545,12 @@ enum SecretStore {
         if let mute = (status["muteStatus"] ?? status["muted"] ?? status["mute"]) as? Bool { muted = mute }
         if let max = status["maxVolume"] as? Int, max > 0 { maxVolume = max }
         guard !volumeEditing, volumeWorker == nil else { return }
+        // Receivers and soundbars ignore audio/setVolume; only volume keys reach them over HDMI-CEC.
+        let output = status["soundOutput"] as? String
+        if status["adjustVolume"] as? Bool == false || (output.map { !["tv_speaker", "tv_speaker_headphone", "headphone"].contains($0) } ?? false) {
+            volume = nil
+            return
+        }
         if let level = status["volume"] as? Int { volume = level >= 0 ? min(level, maxVolume) : nil }
     }
 
