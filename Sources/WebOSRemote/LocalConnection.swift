@@ -129,6 +129,14 @@ enum SecretStore {
     @Published private(set) var liveEnterPending = false
     @Published private(set) var liveError: String?
     @Published private(set) var keyboardStatus = "Open a text field on the TV for automatic typing."
+    /// nil until the TV reports it; external speakers may never report a level.
+    @Published private(set) var volume: Int?
+    @Published private(set) var maxVolume = 100
+    @Published private(set) var muted: Bool?
+    /// While the slider is held, TV echoes must not pull the thumb back.
+    var volumeEditing = false
+    private var volumeTarget: Int?
+    private var volumeWorker: Task<Void, Never>?
     var installedApps: [InstalledApp] { appLibrary.apps }
     var favoriteApps: [InstalledApp] { appLibrary.favorites }
     var remoteShortcuts: [InstalledApp] {
@@ -154,7 +162,7 @@ enum SecretStore {
     private var companionSession: URLSession?
     private var companionWorker: Task<Void, Never>?
     private var monitoredCompanionLink = ""
-    private var sentLiveDraft = ""
+    private var liveSync = LiveFieldSync()
     private var liveWorker: Task<Void, Never>?
     private var keyboardReply: (id: String, continuation: CheckedContinuation<Void, Error>)?
     private var keyboardReplyTimeout: Task<Void, Never>?
@@ -194,7 +202,7 @@ enum SecretStore {
         libraryHost = self.demo ? "demo" : host
         let selected = defaults.stringArray(forKey: favoritesKey) ?? (self.demo ? TVApp.allCases.map(\.rawValue) : [])
         appLibrary = AppLibrary(apps: self.demo ? Self.demoCatalog : [], favoriteIDs: selected)
-        if self.demo { ready = true; status = "Demo • no TV connection" }
+        if self.demo { ready = true; status = "Demo • no TV connection"; volume = 12; muted = false }
         else { companionLink = SecretStore.read("companion:" + host) ?? "" }
         if self.demo { inputs = [TVInput(id: "HDMI_1", title: "HDMI 1", connected: true), TVInput(id: "HDMI_2", title: "HDMI 2", connected: false)] }
     }
@@ -254,6 +262,8 @@ enum SecretStore {
         closeLiveKeyboard()
         tvKeyboardFocused = false
         foregroundAppID = nil; companionFocusedApp = nil
+        volumeWorker?.cancel(); volumeWorker = nil; volumeTarget = nil
+        if !demo { volume = nil; muted = nil }
         companionWorker?.cancel(); companionWorker = nil
         companionSession?.invalidateAndCancel(); companionSession = nil; monitoredCompanionLink = ""
         inputsTimeout?.cancel(); inputsRequestID = nil; inputsLoading = false; inputsError = nil
@@ -390,6 +400,7 @@ enum SecretStore {
             try await socket.send(.string(Wire.request(id: "wake-adapters", uri: "com.webos.service.connectionmanager/getinfo")))
             try await socket.send(.string(Wire.subscribe(id: "foreground", uri: "com.webos.applicationManager/getForegroundAppInfo")))
             try await socket.send(.string(Wire.subscribe(id: "keyboard-focus", uri: "com.webos.service.ime/registerRemoteKeyboard")))
+            try await socket.send(.string(Wire.subscribe(id: "volume", uri: "audio/getVolume")))
             keyboardStatus = "Waiting for the TV keyboard status…"
             while !Task.isCancelled {
                 let response = try await receive(socket)
@@ -410,6 +421,10 @@ enum SecretStore {
                     } else { applyKeyboardStatus(payload) }
                     continue
                 }
+                if id == "volume" {
+                    if !rejected { applyVolumeStatus(payload) }
+                    continue
+                }
                 if id == "foreground" {
                     // Native IME focus is sufficient; foreground access is optional.
                     if !rejected { applyForegroundApp(payload) }
@@ -424,6 +439,14 @@ enum SecretStore {
                             setPlayback(action)
                         } else { choosePlayback = true }
                     } else if rejected { notice = "The TV app rejected the playback command." }
+                    continue
+                }
+                if purpose == "power" {
+                    notice = rejected ? "The TV did not allow power off. Open Connection, choose Pair again, and approve on the TV." : "TV turning off"
+                    continue
+                }
+                if purpose == "setVolume" || purpose == "setMute" {
+                    if rejected { notice = purpose == "setMute" ? "The TV rejected mute." : "The TV rejected the volume change." }
                     continue
                 }
                 if purpose == "liveText" {
@@ -513,6 +536,57 @@ enum SecretStore {
             }
         }
     }
+    func applyVolumeStatus(_ payload: [String: Any]) {
+        // Older firmware reports flat fields; webOS 5+ nests them in volumeStatus.
+        let status = payload["volumeStatus"] as? [String: Any] ?? payload
+        if let mute = (status["muteStatus"] ?? status["muted"] ?? status["mute"]) as? Bool { muted = mute }
+        if let max = status["maxVolume"] as? Int, max > 0 { maxVolume = max }
+        guard !volumeEditing, volumeWorker == nil else { return }
+        if let level = status["volume"] as? Int { volume = level >= 0 ? min(level, maxVolume) : nil }
+    }
+
+    func setVolume(_ level: Int) {
+        guard ready else { return }
+        let level = max(0, min(maxVolume, level))
+        volume = level
+        if demo { notice = "Demo: Volume \(level)"; return }
+        volumeTarget = level
+        guard volumeWorker == nil else { return }
+        let current = attempt
+        // Coalesce slider drags: at most one request every 120 ms, always ending on the latest level.
+        volumeWorker = Task { [weak self] in
+            var lastSent: Int?
+            while let self, current == self.attempt, let target = self.volumeTarget, target != lastSent {
+                do { try await self.request("audio/setVolume", payload: ["volume": target], purpose: "setVolume") }
+                catch { self.notice = "Volume could not be sent."; break }
+                lastSent = target
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+            guard let self, current == self.attempt else { return }
+            self.volumeWorker = nil
+        }
+    }
+
+    func toggleMute() {
+        guard ready else { return }
+        guard let muted else { press(.mute); return }
+        self.muted = !muted
+        if demo { notice = muted ? "Demo: Unmuted" : "Demo: Muted"; return }
+        Task {
+            do { try await request("audio/setMute", payload: ["mute": !muted], purpose: "setMute") }
+            catch { self.muted = muted; notice = "Mute could not be sent." }
+        }
+    }
+
+    func turnOff() {
+        guard ready else { return }
+        if demo { notice = "Demo: TV off"; return }
+        Task {
+            do { try await request("system/turnOff", purpose: "power") }
+            catch { notice = "Power off could not be sent." }
+        }
+    }
+
     func togglePlayback() {
         guard ready, !playbackBusy else { return }
         if demo { setPlayback(demoPlaying ? .pause : .play); return }
@@ -744,7 +818,7 @@ extension RemoteModel {
         keyboardSession = nil
         liveWorker?.cancel(); liveWorker = nil
         if let reply = keyboardReply { finishKeyboardReply(reply.id, error: CancellationError()) }
-        liveDraft = ""; sentLiveDraft = ""; liveComposing = false
+        liveDraft = ""; liveSync = LiveFieldSync(); liveComposing = false
         liveSending = false; liveEnterPending = false; liveError = nil
         keyboardStatus = "Refocus a text field on the TV for automatic typing."
     }
@@ -770,7 +844,7 @@ extension RemoteModel {
     private func flushLiveText() {
         guard liveWorker == nil, !liveComposing, liveError == nil, let target = keyboardSession else { return }
         if demo {
-            sentLiveDraft = liveDraft
+            liveSync.confirm(liveDraft)
             if liveEnterPending { notice = "Demo: text confirmed"; closeLiveKeyboard() }
             return
         }
@@ -784,12 +858,17 @@ extension RemoteModel {
                 while self.activeKeyboard(target), !self.liveComposing {
                     try Task.checkCancellation()
                     let draft = self.liveDraft
-                    let edit = try LiveTextEdit(from: self.sentLiveDraft, to: draft)
-                    if !edit.isEmpty {
-                        if edit.deleteCount > 0 { try await self.sendLiveOperation("delete", count: edit.deleteCount, session: target) }
-                        if !edit.insert.isEmpty { try await self.sendLiveOperation("insert", text: edit.insert, session: target) }
+                    let operations = try self.liveSync.operations(to: draft)
+                    if !operations.isEmpty {
+                        for operation in operations {
+                            switch operation {
+                            case .replaceAll(let text): try await self.sendLiveOperation("replace", text: text, session: target)
+                            case .delete(let count): try await self.sendLiveOperation("delete", count: count, session: target)
+                            case .insert(let text): try await self.sendLiveOperation("insert", text: text, session: target)
+                            }
+                        }
                         guard self.activeKeyboard(target) else { return }
-                        self.sentLiveDraft = draft
+                        self.liveSync.confirm(draft)
                         continue
                     }
                     if self.liveEnterPending {
@@ -816,6 +895,8 @@ extension RemoteModel {
             switch action {
             case "delete": uri = "deleteCharacters"; payload["count"] = count
             case "insert": uri = "insertText"; payload = ["text": text ?? "", "replace": false]
+            // LG never reports the field's text, so the first edit overwrites it.
+            case "replace": uri = "insertText"; payload = ["text": text ?? "", "replace": true]
             case "enter": uri = "sendEnterKey"
             default: throw RemoteError.message("Unknown live input action.")
             }
@@ -823,11 +904,15 @@ extension RemoteModel {
         case .companion(let app):
             guard let http = companionSession else { throw RemoteError.message("TV Keyboard is not connected.") }
             let config = try CompanionConfig(link: monitoredCompanionLink, tv: TVEndpoint(host))
-            let request = try config.request(action: action, app: app, text: text, count: count)
-            let (data, response) = try await http.data(for: request)
-            let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            guard (response as? HTTPURLResponse)?.statusCode == 200, result?["ok"] as? Bool == true else {
-                throw RemoteError.message("TV Keyboard rejected the edit or its acknowledgement was lost.")
+            let steps: [(String, String?)] = action == "replace" ? [("clear", nil), ("insert", text)] : [(action, text)]
+            for (step, stepText) in steps {
+                try Task.checkCancellation()
+                let request = try config.request(action: step, app: app, text: stepText, count: count)
+                let (data, response) = try await http.data(for: request)
+                let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                guard (response as? HTTPURLResponse)?.statusCode == 200, result?["ok"] as? Bool == true else {
+                    throw RemoteError.message("TV Keyboard rejected the edit or its acknowledgement was lost.")
+                }
             }
         }
     }

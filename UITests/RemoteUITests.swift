@@ -79,12 +79,25 @@ final class RemoteUITests: XCTestCase {
             XCTAssertEqual(pad.frame.minY, before.minY, accuracy: 2, "A vertical drag inside the pad must control the TV without scrolling the remote")
         }
     }
-    func testVolumeRockerAndSinglePlaybackButton() {
+    func testVolumeSliderOneTapMuteAndSinglePlaybackButton() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         app.launch()
-        for (label, result) in [("Volume up", "VOLUMEUP"), ("Volume down", "VOLUMEDOWN"),
-                                ("Mute", "MUTE"), ("Play/Pause", "Pause"), ("Play/Pause", "Play")] {
+        XCTAssertFalse(app.buttons["Volume up"].exists, "A reported TV volume is set with the slider")
+        let slider = app.sliders["volumeSlider"]
+        XCTAssertTrue(slider.isHittable)
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Demo: Volume'")).firstMatch.exists)
+        let level = app.staticTexts["volumeStatus"].label
+        XCTAssertNotEqual(level, "12", "Dragging the slider must change the demo's starting volume")
+        XCTAssertNotNil(Int(level), "An unmuted TV shows its numeric volume")
+        app.buttons["Mute"].tap()
+        XCTAssertTrue(app.staticTexts["Demo: Muted"].exists)
+        XCTAssertEqual(app.staticTexts["volumeStatus"].label, "Muted", "The remote must show that the TV is muted")
+        app.buttons["Unmute"].tap()
+        XCTAssertTrue(app.staticTexts["Demo: Unmuted"].exists)
+        XCTAssertEqual(app.staticTexts["volumeStatus"].label, level, "Unmuting restores the level the slider set")
+        for (label, result) in [("Play/Pause", "Pause"), ("Play/Pause", "Play")] {
             let button = app.buttons[label]
             XCTAssertTrue(button.isHittable)
             button.tap()
@@ -92,6 +105,23 @@ final class RemoteUITests: XCTestCase {
         }
         XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.buttons["Pause"].exists)
+    }
+
+    func testPowerButtonAsksBeforeTurningOffTheTV() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        app.launch()
+        app.buttons["Turn off TV"].tap()
+        XCTAssertTrue(app.buttons["Turn Off"].waitForExistence(timeout: 2), "Power must ask before turning the TV off")
+        if app.buttons["Cancel"].exists {
+            app.buttons["Cancel"].tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        }
+        XCTAssertFalse(app.staticTexts["Demo: TV off"].exists, "Cancel must not turn the TV off")
+        app.buttons["Turn off TV"].tap()
+        app.buttons["Turn Off"].tap()
+        XCTAssertTrue(app.staticTexts["Demo: TV off"].waitForExistence(timeout: 2))
     }
 
     func testStoredMACIsVisibleAndHelpIsShownOnlyOnRequest() {

@@ -16,3 +16,20 @@ final class LiveTextTests: XCTestCase {
         XCTAssertThrowsError(try LiveTextEdit(from: "", to: String(repeating: "中", count: 2001)))
     }
 }
+
+final class LiveFieldSyncTests: XCTestCase {
+    func testFirstEditReplacesTheWholeTVFieldThenOnlyDiffsAreSent() throws {
+        var sync = LiveFieldSync()
+        XCTAssertEqual(try sync.operations(to: ""), [], "Opening the keyboard alone must not touch the TV field")
+        sync.confirm("")
+        XCTAssertFalse(sync.replacedField)
+        XCTAssertEqual(try sync.operations(to: "cat"), [.replaceAll("cat")], "Hidden earlier text must be overwritten, not appended to")
+        sync.confirm("cat")
+        XCTAssertEqual(try sync.operations(to: "cats"), [.insert("s")])
+        sync.confirm("cats")
+        XCTAssertEqual(try sync.operations(to: "car"), [.delete(2), .insert("r")])
+        sync.confirm("car")
+        XCTAssertEqual(try sync.operations(to: ""), [.delete(3)], "Clearing after the first edit empties the TV field")
+        XCTAssertThrowsError(try LiveFieldSync().operations(to: String(repeating: "中", count: 2001)))
+    }
+}

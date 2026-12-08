@@ -66,7 +66,7 @@ final class RemoteCoreTests: XCTestCase {
         XCTAssertEqual(payload["forcePairing"] as? Bool, false)
         let manifest = payload["manifest"] as! [String: Any]
         XCTAssertNil(manifest["signatures"])
-        XCTAssertEqual(Set(manifest["permissions"] as! [String]), Set(["CONTROL_INPUT_JOYSTICK", "CONTROL_AUDIO", "CONTROL_INPUT_MEDIA_PLAYBACK", "LAUNCH", "CONTROL_MOUSE_AND_KEYBOARD", "READ_INSTALLED_APPS", "READ_INPUT_DEVICE_LIST", "CONTROL_INPUT_TV", "CONTROL_INPUT_TEXT", "READ_RUNNING_APPS", "READ_NETWORK_STATE"]), "Pairing must allow network adapter discovery as well as TV controls")
+        XCTAssertEqual(Set(manifest["permissions"] as! [String]), Set(["CONTROL_INPUT_JOYSTICK", "CONTROL_AUDIO", "CONTROL_INPUT_MEDIA_PLAYBACK", "LAUNCH", "CONTROL_MOUSE_AND_KEYBOARD", "READ_INSTALLED_APPS", "READ_INPUT_DEVICE_LIST", "CONTROL_INPUT_TV", "CONTROL_INPUT_TEXT", "READ_RUNNING_APPS", "READ_NETWORK_STATE", "CONTROL_POWER"]), "Pairing must allow network adapter discovery, power off and TV controls")
     }
     func testPromptAcknowledgementDoesNotMeanPaired() throws {
         var pairing = PairingState()

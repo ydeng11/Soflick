@@ -24,6 +24,7 @@ struct RemoteView: View {
     @State private var sheet: Sheet?
     @State private var keyboardPresented = false
     @State private var playbackChoicesPresented = false
+    @State private var powerOffPresented = false
     private var remoteNotice: String { model.wakeNotice.isEmpty ? model.notice : model.wakeNotice }
     private let accent = Color(red: 0.65, green: 0.88, blue: 0.77)
     var body: some View {
@@ -37,6 +38,13 @@ struct RemoteView: View {
                                 .font(.caption).foregroundStyle(model.ready ? accent : .secondary)
                         }
                         Spacer()
+                        Button { powerOffPresented = true } label: { Image(systemName: "power").font(.title3).padding(12).background(.white.opacity(0.08), in: Circle()) }
+                            .accessibilityLabel("Turn off TV")
+                            .disabled(!model.ready)
+                            .confirmationDialog("Turn off the TV?", isPresented: $powerOffPresented, titleVisibility: .visible) {
+                                Button("Turn Off", role: .destructive) { model.turnOff() }
+                                Button("Cancel", role: .cancel) {}
+                            }
                         Button { sheet = .connection } label: { Image(systemName: "slider.horizontal.3").font(.title3).padding(12).background(.white.opacity(0.08), in: Circle()) }
                             .accessibilityLabel("Connection settings")
                     }
@@ -59,12 +67,9 @@ struct RemoteView: View {
                         Button { model.performRemoteAction { sheet = .inputs } } label: { Label("Inputs", systemImage: "cable.connector") }
                     }.disabled(!model.remoteControlsEnabled)
                     HStack(spacing: 16) {
-                        HStack(spacing: 0) {
-                            control("Volume down", icon: "minus") { model.press(.volumeDown) }
-                            control("Mute", icon: "speaker.wave.2.fill") { model.press(.mute) }
-                            control("Volume up", icon: "plus") { model.press(.volumeUp) }
-                        }.background(.white.opacity(0.06), in: Capsule())
+                        volumeControls
                         control("Play/Pause", icon: "playpause.fill") { model.togglePlayback() }
+                            .frame(width: 56)
                             .disabled(model.playbackBusy)
                             .confirmationDialog("The TV app did not report its playback state.",
                                                 isPresented: $playbackChoicesPresented, titleVisibility: .visible) {
@@ -131,6 +136,36 @@ struct RemoteView: View {
                 else { presentAutomaticKeyboard() }
             }
         }
+    }
+    private var volumeControls: some View {
+        let isMuted = model.muted == true
+        return HStack(spacing: 4) {
+            Button { model.performRemoteAction { model.toggleMute() } } label: {
+                Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.title3.weight(.medium)).foregroundStyle(isMuted ? Color.orange : accent)
+                    .frame(width: 44, height: 54).contentShape(Rectangle())
+            }
+            .accessibilityLabel(isMuted ? "Unmute" : "Mute")
+            .accessibilityValue(model.muted.map { $0 ? "Muted" : "Sound on" } ?? "")
+            .accessibilityIdentifier("muteButton")
+            if let level = model.volume {
+                Slider(value: Binding(get: { Double(level) }, set: { model.setVolume(Int($0.rounded())) }),
+                       in: 0...Double(max(model.maxVolume, 1)), step: 1,
+                       onEditingChanged: { model.volumeEditing = $0 })
+                    .tint(isMuted ? .gray : accent)
+                    .accessibilityLabel("Volume")
+                    .accessibilityIdentifier("volumeSlider")
+                Text(isMuted ? "Muted" : "\(level)")
+                    .font(.caption.monospacedDigit()).foregroundStyle(isMuted ? Color.orange : .secondary)
+                    .frame(minWidth: 40).accessibilityIdentifier("volumeStatus")
+            } else {
+                // The TV has not reported a level (asleep, or audio goes to an external speaker).
+                control("Volume down", icon: "minus") { model.press(.volumeDown) }
+                control("Volume up", icon: "plus") { model.press(.volumeUp) }
+            }
+        }
+        .padding(.horizontal, 6)
+        .background(.white.opacity(0.06), in: Capsule())
     }
     private func presentAutomaticKeyboard() {
         if sheet == nil, model.keyboardSession != nil { keyboardPresented = true }

@@ -23,3 +23,31 @@ public struct LiveTextEdit {
         insert = String(String.UnicodeScalarView(new.dropFirst(prefix)))
     }
 }
+
+// The TV reports focus but never the field's text, so a session's first edit
+// overwrites the whole field; later edits change only the phone's own text.
+public enum LiveFieldOperation: Equatable {
+    case replaceAll(String)
+    case delete(Int)
+    case insert(String)
+}
+public struct LiveFieldSync: Equatable {
+    public private(set) var sent = ""
+    public private(set) var replacedField = false
+    public init() {}
+    public func operations(to draft: String) throws -> [LiveFieldOperation] {
+        guard replacedField else {
+            guard draft.unicodeScalars.count <= 2000 else { throw RemoteError.message("Type up to 2,000 Unicode code points at a time.") }
+            return draft.isEmpty ? [] : [.replaceAll(draft)]
+        }
+        let edit = try LiveTextEdit(from: sent, to: draft)
+        var result: [LiveFieldOperation] = []
+        if edit.deleteCount > 0 { result.append(.delete(edit.deleteCount)) }
+        if !edit.insert.isEmpty { result.append(.insert(edit.insert)) }
+        return result
+    }
+    public mutating func confirm(_ draft: String) {
+        if !replacedField && draft.isEmpty { return }
+        sent = draft; replacedField = true
+    }
+}

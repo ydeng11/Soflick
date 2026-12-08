@@ -18,9 +18,9 @@ struct NativeComposer: UIViewRepresentable {
         view.backgroundColor = .tertiarySystemFill
         view.tintColor = .systemTeal
         view.clearButtonMode = .whileEditing
-        view.placeholder = "Type on TV"
+        view.placeholder = "Type to replace TV text"
         view.accessibilityLabel = "Text composer"
-        view.accessibilityHint = "Typing updates the TV. Use Go to finish."
+        view.accessibilityHint = "Your typing replaces the text in the TV field. Use Go to finish."
         view.autocorrectionType = .default
         view.returnKeyType = onSubmit == nil ? .default : .go
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

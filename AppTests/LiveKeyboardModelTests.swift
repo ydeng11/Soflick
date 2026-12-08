@@ -83,6 +83,14 @@ import XCTest
         model.applyCompanionStatus(.init(appId: TVApp.youTube.rawValue, supported: true, pairing: "ready", focusedEditable: true, mode: "search"))
         XCTAssertNil(model.keyboardSession, "The YouTube search draft does not provide live TV-field input")
     }
+    func testReopenedKeyboardStartsEmptyBecauseFirstEditReplacesTheTVField() {
+        let model = RemoteModel(demo: true)
+        model.applyKeyboardStatus(["currentWidget": ["focus": true]])
+        model.updateLiveText("old search", marked: false)
+        model.closeLiveKeyboard()
+        model.openTVKeyboard()
+        XCTAssertEqual(model.liveDraft, "", "The TV never reports its text, so the new draft overwrites the field instead of appending")
+    }
     func testForegroundAppChangesCloseTypingBeforeMoreEditsCanBeQueued() {
         let model = RemoteModel(demo: true)
         model.applyForegroundApp(["appId": "netflix"])
@@ -91,5 +99,38 @@ import XCTest
         XCTAssertNil(model.keyboardSession)
         model.updateLiveText("must not send", marked: false)
         XCTAssertEqual(model.liveDraft, "")
+    }
+}
+
+@MainActor final class VolumeModelTests: XCTestCase {
+    func testVolumeAndMuteStatusFromOldAndNewFirmware() {
+        let model = RemoteModel(demo: true)
+        model.applyVolumeStatus(["volume": 7, "muted": true])
+        XCTAssertEqual(model.volume, 7)
+        XCTAssertEqual(model.muted, true)
+        model.applyVolumeStatus(["volumeStatus": ["volume": 21, "muteStatus": false, "maxVolume": 100]])
+        XCTAssertEqual(model.volume, 21)
+        XCTAssertEqual(model.muted, false)
+        model.applyVolumeStatus(["volumeStatus": ["volume": -1, "muteStatus": false]])
+        XCTAssertNil(model.volume, "An external speaker without a level falls back to step buttons")
+    }
+    func testSliderDragIsNotPulledBackByTVEchoes() {
+        let model = RemoteModel(demo: true)
+        model.volumeEditing = true
+        model.setVolume(40)
+        model.applyVolumeStatus(["volume": 12, "muted": false])
+        XCTAssertEqual(model.volume, 40)
+        model.volumeEditing = false
+        model.applyVolumeStatus(["volume": 40, "muted": true])
+        XCTAssertEqual(model.muted, true)
+    }
+    func testOneTapMuteTogglesAndReportsState() {
+        let model = RemoteModel(demo: true)
+        XCTAssertEqual(model.muted, false)
+        model.toggleMute()
+        XCTAssertEqual(model.muted, true)
+        XCTAssertEqual(model.notice, "Demo: Muted")
+        model.toggleMute()
+        XCTAssertEqual(model.muted, false)
     }
 }
