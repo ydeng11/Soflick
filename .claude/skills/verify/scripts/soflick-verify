@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Drive Soflick in a throwaway iOS simulator that this script creates and deletes.
+# Usage: soflick-verify <up|doctor|launch|shot|journey|down|list> [run-id] [args...]
+set -euo pipefail
+export _ZO_DOCTOR=0
+
+ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+PROJECT="$ROOT/WebOSRemote.xcodeproj"
+SCHEME=WebOSRemote
+BUNDLE_ID=com.ihelio.webosremote
+DEVICE_TYPE="${SOFLICK_SIM_DEVICE_TYPE:-com.apple.CoreSimulator.SimDeviceType.iPhone-17}"
+RUNS="$ROOT/.verify/runs"
+EVIDENCE="$ROOT/.verify/evidence"
+
+die() { echo "soflick-verify: $*" >&2; exit 1; }
+need_run() {
+  RUN_ID="${1:-}"
+  [ -n "$RUN_ID" ] || die "pass the run id printed by up (see: list)"
+  RUN="$RUNS/$RUN_ID"; EVID="$EVIDENCE/$RUN_ID"
+  [ -f "$RUN/udid" ] || die "no run '$RUN_ID' under $RUNS"
+  UDID="$(cat "$RUN/udid")"
+}
+app_path() { echo "$RUN/DerivedData/Build/Products/Debug-iphonesimulator/WebOSRemote.app"; }
+pick_runtime() {
+  [ -n "${SOFLICK_SIM_RUNTIME:-}" ] && { echo "$SOFLICK_SIM_RUNTIME"; return; }
+  xcrun simctl list runtimes available -j | python3 -I -c '
+import json, sys
+dt = sys.argv[1]
+rts = [r for r in json.load(sys.stdin)["runtimes"]
+       if r.get("platform") == "iOS" and any(d["identifier"] == dt for d in r.get("supportedDeviceTypes", []))]
+rts.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+print(rts[-1]["identifier"] if rts else "")' "$DEVICE_TYPE"
+}
+launch_app() {
+  xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+  [ "$#" -gt 0 ] || set -- --demo
+  printf '%s\n' "$@" > "$RUN/launch-args"
+  xcrun simctl launch "$UDID" "$BUNDLE_ID" "$@"
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  up)
+    RUN_ID="$(date +%Y%m%d-%H%M%S)-$$"; RUN="$RUNS/$RUN_ID"; EVID="$EVIDENCE/$RUN_ID"
+    mkdir -p "$RUN" "$EVID"
+    RUNTIME="$(pick_runtime)"; [ -n "$RUNTIME" ] || die "no available iOS runtime supports $DEVICE_TYPE"
+    UDID="$(xcrun simctl create "soflick-verify-$RUN_ID" "$DEVICE_TYPE" "$RUNTIME")"
+    echo "$UDID" > "$RUN/udid"
+    git -C "$ROOT" rev-parse HEAD > "$RUN/git-head"
+    git -C "$ROOT" status --porcelain > "$RUN/git-dirty"
+    echo "run $RUN_ID: simulator $UDID ($RUNTIME), building..." >&2
+    xcrun simctl boot "$UDID"
+    xcrun simctl bootstatus "$UDID" -b >/dev/null
+    xcodebuild build-for-testing -project "$PROJECT" -scheme "$SCHEME" \
+      -destination "id=$UDID" -derivedDataPath "$RUN/DerivedData" \
+      > "$RUN/build.log" 2>&1 || { tail -30 "$RUN/build.log" >&2; die "build failed; log at $RUN/build.log (run 'down $RUN_ID' to clean up)"; }
+    xcrun simctl install "$UDID" "$(app_path)"
+    shasum -a 256 "$(app_path)/WebOSRemote" | cut -d' ' -f1 > "$RUN/binary-sha"
+    launch_app "$@" >&2
+    echo "$RUN_ID"
+    ;;
+  doctor)
+    need_run "${1:-}"
+    ok=1; check() { if eval "$2" >/dev/null 2>&1; then echo "ok   $1"; else echo "FAIL $1"; ok=0; fi; }
+    echo "run $RUN_ID  simulator $UDID"
+    check "simulator exists and is Booted" "xcrun simctl list devices | grep -F '$UDID' | grep -q Booted"
+    check "Soflick installed on it" "xcrun simctl get_app_container '$UDID' '$BUNDLE_ID'"
+    installed="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" 2>/dev/null)/WebOSRemote"
+    check "installed binary is this run's build" "[ \"\$(shasum -a 256 '$installed' | cut -d' ' -f1)\" = \"\$(cat '$RUN/binary-sha')\" ]"
+    check "Soflick process running" "xcrun simctl spawn '$UDID' launchctl list | grep -q 'UIKitApplication:$BUNDLE_ID'"
+    echo "launch args: $(tr '\n' ' ' < "$RUN/launch-args" 2>/dev/null)"
+    if [ "$(git -C "$ROOT" rev-parse HEAD)" = "$(cat "$RUN/git-head")" ]; then echo "ok   built from current HEAD $(cut -c1-7 "$RUN/git-head")"
+    else echo "WARN built from $(cut -c1-7 "$RUN/git-head"), HEAD is now $(git -C "$ROOT" rev-parse --short HEAD): run 'down' then 'up' to rebuild"; fi
+    [ -s "$RUN/git-dirty" ] && echo "note built with uncommitted changes: $(wc -l < "$RUN/git-dirty" | tr -d ' ') files"
+    [ "$ok" = 1 ] || exit 1
+    ;;
+  launch)
+    need_run "${1:-}"; shift || true
+    launch_app "$@"
+    ;;
+  shot)
+    need_run "${1:-}"; name="${2:?shot needs a name}"
+    mkdir -p "$EVID"; xcrun simctl io "$UDID" screenshot "$EVID/$name.png" >/dev/null 2>&1
+    echo "$EVID/$name.png"
+    ;;
+  journey)
+    need_run "${1:-}"; shift || true
+    [ "$#" -gt 0 ] || die "name at least one RemoteUITests test, e.g. testMediaAndSettingsKeysReachTheTV"
+    xctestrun="$(ls "$RUN"/DerivedData/Build/Products/*.xctestrun | head -1)"
+    only=(); for t in "$@"; do only+=("-only-testing:RemoteUITests/RemoteUITests/$t"); done
+    bundle="$EVID/journey-$(date +%H%M%S).xcresult"
+    set +e
+    xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$UDID" \
+      -parallel-testing-enabled NO "${only[@]}" -resultBundlePath "$bundle" > "${bundle%.xcresult}.log" 2>&1
+    code=$?; set -e
+    grep -E "Test Case .*(passed|failed)|error:|Executed" "${bundle%.xcresult}.log" || true
+    echo "exit $code; result bundle $bundle; log ${bundle%.xcresult}.log"
+    exit "$code"
+    ;;
+  down)
+    need_run "${1:-}"
+    xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+    xcrun simctl delete "$UDID"
+    rm -rf "$RUN"
+    echo "deleted simulator $UDID and $RUN; evidence kept in $EVID"
+    ;;
+  list)
+    for r in "$RUNS"/*/; do [ -d "$r" ] && echo "$(basename "$r")  $(cat "$r/udid")"; done 2>/dev/null || true
+    ;;
+  *) sed -n 2,3p "$0"; exit 2 ;;
+esac
