@@ -3,6 +3,17 @@ enum PointerCommand {
     case scroll(steps: Int)
     case click
     case button(RemoteButton)
+
+    static let edgeBand = (vertical: 0.22, horizontal: 0.18)
+
+    /// A tap at a point on the cursor pad, in 0...1 coordinates: edge bands are arrow keys, the center clicks.
+    static func tap(x: Double, y: Double) -> PointerCommand {
+        if y < edgeBand.vertical { return .button(.up) }
+        if y > 1 - edgeBand.vertical { return .button(.down) }
+        if x < edgeBand.horizontal { return .button(.left) }
+        if x > 1 - edgeBand.horizontal { return .button(.right) }
+        return .click
+    }
 }
 
 struct PointerQueue {

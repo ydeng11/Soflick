@@ -37,7 +37,10 @@ struct CursorTouchpad: UIViewRepresentable {
                 tap.require(toFail: pan)
                 addGestureRecognizer(tap)
                 accessibilityLabel = "Cursor touchpad"
-                accessibilityHint = "Slide to move the TV cursor. Tap to click."
+                accessibilityHint = "Slide to move the TV cursor. Tap the center to click, or an edge for an arrow key."
+                accessibilityCustomActions = [("Up", RemoteButton.up), ("Down", .down), ("Left", .left), ("Right", .right)].map { name, button in
+                    UIAccessibilityCustomAction(name: name) { [weak self] _ in self?.send?(.button(button)); return true }
+                }
             }
         }
 
@@ -65,11 +68,14 @@ struct CursorTouchpad: UIViewRepresentable {
             send?(.move(dx: delta.x * 2, dy: delta.y * 2))
         }
 
-        @objc private func click() { send?(.click) }
+        @objc private func click(_ tap: UITapGestureRecognizer) {
+            let point = tap.location(in: self)
+            send?(.tap(x: point.x / max(bounds.width, 1), y: point.y / max(bounds.height, 1)))
+        }
 
         override func accessibilityActivate() -> Bool {
             guard isUserInteractionEnabled, !scrollsPage else { return false }
-            click()
+            send?(.click)
             return true
         }
 

@@ -50,9 +50,13 @@ struct RemoteView: View {
                     }
                     if !remoteNotice.isEmpty { Text(remoteNotice).font(.footnote).foregroundStyle(accent).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("notice") }
                     touchpad
-                    dpad
                     HStack(spacing: 16) {
                         control("Back", icon: "chevron.backward") { model.press(.back) }
+                        Button { model.performRemoteAction { model.press(.ok) } } label: {
+                            Text("OK").font(.headline).foregroundStyle(accent)
+                                .frame(maxWidth: .infinity, minHeight: 54)
+                                .contentShape(Rectangle())
+                        }
                         control("Home", icon: "house.fill") { model.press(.home) }
                         control("TV settings", icon: "gearshape") { model.press(.settings) }
                         control("Keyboard", icon: "keyboard") { model.openTVKeyboard(); keyboardPresented = true }
@@ -135,25 +139,6 @@ struct RemoteView: View {
             }
         }
     }
-    private var dpad: some View {
-        let gap = Color.clear.frame(maxWidth: .infinity, minHeight: 54)
-        return VStack(spacing: 4) {
-            HStack(spacing: 4) { gap; control("Up", icon: "chevron.up") { model.press(.up) }; gap }
-            HStack(spacing: 4) {
-                control("Left", icon: "chevron.left") { model.press(.left) }
-                Button { model.performRemoteAction { model.press(.ok) } } label: {
-                    Text("OK").font(.headline).foregroundStyle(accent)
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .contentShape(Rectangle())
-                }
-                control("Right", icon: "chevron.right") { model.press(.right) }
-            }
-            HStack(spacing: 4) { gap; control("Down", icon: "chevron.down") { model.press(.down) }; gap }
-        }
-        .frame(maxWidth: 260)
-        .frame(maxWidth: .infinity)
-        .disabled(!model.remoteControlsEnabled)
-    }
     private var volumeControls: some View {
         let isMuted = model.muted == true
         return HStack(spacing: 4) {
@@ -194,9 +179,11 @@ struct RemoteView: View {
                     Image(systemName: "cursorarrow").font(.title2).foregroundStyle(accent)
                     Text("Slide to move · Tap to click").font(.subheadline).foregroundStyle(.secondary)
                 }.accessibilityHidden(true)
+                edgeArrows
                 CursorTouchpad { command in
-                    if case .click = command { model.performRemoteAction { model.sendPointer(command) } }
-                    else { model.sendPointer(command) }
+                    // Moves never wake the TV; clicks and edge arrows do.
+                    if case .move = command { model.sendPointer(command) }
+                    else { model.performRemoteAction { model.sendPointer(command) } }
                 }
             }
             ZStack {
@@ -217,6 +204,20 @@ struct RemoteView: View {
         .clipShape(RoundedRectangle(cornerRadius: 36))
         .overlay(RoundedRectangle(cornerRadius: 36).strokeBorder(.white.opacity(0.08)).allowsHitTesting(false))
         .disabled(!model.remoteControlsEnabled)
+    }
+    // Marks the tap bands from PointerCommand.edgeBand where the pad sends arrow keys.
+    private var edgeArrows: some View {
+        GeometryReader { geo in
+            let band = PointerCommand.edgeBand
+            ZStack {
+                Image(systemName: "chevron.up").position(x: geo.size.width / 2, y: geo.size.height * band.vertical / 2)
+                Image(systemName: "chevron.down").position(x: geo.size.width / 2, y: geo.size.height * (1 - band.vertical / 2))
+                Image(systemName: "chevron.left").position(x: geo.size.width * band.horizontal / 2, y: geo.size.height / 2)
+                Image(systemName: "chevron.right").position(x: geo.size.width * (1 - band.horizontal / 2), y: geo.size.height / 2)
+            }
+            .font(.footnote.weight(.semibold)).foregroundStyle(accent.opacity(0.6))
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
     private func control(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
         Button { model.performRemoteAction(action) } label: { Image(systemName: icon).font(.title3.weight(.medium)).frame(maxWidth: .infinity).frame(minWidth: 44, minHeight: 54).contentShape(Rectangle()) }.accessibilityLabel(label)

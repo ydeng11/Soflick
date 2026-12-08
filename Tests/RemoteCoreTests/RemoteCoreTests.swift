@@ -193,6 +193,18 @@ final class RemoteCoreTests: XCTestCase {
         XCTAssertEqual(paths, ["/api/clear", "/api/insert"])
     }
 
+    func testTouchpadEdgesActAsArrowKeysAndCenterClicks() {
+        // One pad replaces the separate D-pad: edge taps move TV focus, the center keeps pointer clicks.
+        func frame(_ x: Double, _ y: Double) -> String? {
+            var queue = PointerQueue(); queue.append(.tap(x: x, y: y)); return queue.nextFrame()
+        }
+        XCTAssertEqual(frame(0.5, 0.05), RemoteButton.up.frame)
+        XCTAssertEqual(frame(0.5, 0.95), RemoteButton.down.frame)
+        XCTAssertEqual(frame(0.05, 0.5), RemoteButton.left.frame)
+        XCTAssertEqual(frame(0.95, 0.5), RemoteButton.right.frame)
+        XCTAssertEqual(frame(0.5, 0.5), "type:click\n\n", "Center taps must still click under the cursor")
+        XCTAssertEqual(frame(0.05, 0.05), RemoteButton.up.frame, "Corners resolve to the top/bottom band")
+    }
 }
 actor HTTPRecorder {
     var paths: [String] = []

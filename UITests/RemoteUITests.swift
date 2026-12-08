@@ -27,11 +27,23 @@ final class RemoteUITests: XCTestCase {
         app.keyboards.buttons["Go"].tap()
         XCTAssertTrue(app.staticTexts["Demo: text confirmed"].waitForExistence(timeout: 3))
     }
-    func testDpadMediaAndSettingsKeysReachTheTV() {
+    func testTouchpadEdgesSendArrowsAndCenterStillClicks() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         app.launch()
-        for (label, notice) in [("Up", "UP"), ("Left", "LEFT"), ("Rewind", "REWIND"), ("Fast forward", "FASTFORWARD"), ("TV settings", "MENU"), ("OK", "ENTER")] {
+        let pad = app.buttons["Cursor touchpad"]
+        for (x, y, notice) in [(0.5, 0.08, "UP"), (0.5, 0.92, "DOWN"), (0.08, 0.5, "LEFT"), (0.92, 0.5, "RIGHT")] {
+            pad.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+            XCTAssertTrue(app.staticTexts["Demo: \(notice)"].waitForExistence(timeout: 3), "Edge tap must send \(notice), not a pointer click")
+        }
+        pad.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.staticTexts["Demo: Cursor click"].waitForExistence(timeout: 3), "Center tap must keep clicking under the cursor")
+    }
+    func testMediaAndSettingsKeysReachTheTV() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        app.launch()
+        for (label, notice) in [("Rewind", "REWIND"), ("Fast forward", "FASTFORWARD"), ("TV settings", "MENU"), ("OK", "ENTER")] {
             app.buttons[label].tap()
             XCTAssertTrue(app.staticTexts["Demo: \(notice)"].waitForExistence(timeout: 3), "\(label) must send \(notice)")
         }
@@ -182,7 +194,7 @@ final class RemoteUITests: XCTestCase {
         let host = "192.168.254.237"
         app.launchArguments = ["-tvHost", host, "-wakeMAC." + host, "02:00:00:12:34:56", "-tvReconnectPaused", "NO"]
         app.launch()
-        for label in ["OK", "Up", "Down", "Left", "Right", "Rewind", "Fast forward", "TV settings", "Home", "Back", "Keyboard", "Apps", "Inputs", "Cursor touchpad", "Volume up", "Volume down", "Mute", "Play/Pause"] {
+        for label in ["OK", "Rewind", "Fast forward", "TV settings", "Home", "Back", "Keyboard", "Apps", "Inputs", "Cursor touchpad", "Volume up", "Volume down", "Mute", "Play/Pause"] {
             XCTAssertTrue(app.buttons[label].isEnabled, label)
         }
         app.buttons["Connection settings"].tap()
