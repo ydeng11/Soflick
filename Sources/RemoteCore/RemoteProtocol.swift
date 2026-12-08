@@ -39,7 +39,8 @@ public enum TVApp: String, CaseIterable, Identifiable, Codable {
 }
 public enum RemoteButton: String, CaseIterable {
     case up = "UP", down = "DOWN", left = "LEFT", right = "RIGHT", ok = "ENTER"
-    case back = "BACK", home = "HOME"
+    case back = "BACK", home = "HOME", settings = "MENU"
+    case rewind = "REWIND", fastForward = "FASTFORWARD"
     case volumeUp = "VOLUMEUP", volumeDown = "VOLUMEDOWN", mute = "MUTE"
     public var frame: String { "type:button\nname:\(rawValue)\n\n" }
 }

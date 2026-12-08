@@ -108,6 +108,13 @@ final class RemoteCoreTests: XCTestCase {
         try pairing.receive(#"{"id":"register_0","type":"error","error":"403 cancelled"}"#)
         XCTAssertEqual(pairing.phase, .failed("403 cancelled"))
     }
+    func testArrowAndMediaButtonsUseTheExactLGKeyNames() {
+        let expected: [(RemoteButton, String)] = [(.up, "UP"), (.down, "DOWN"), (.left, "LEFT"), (.right, "RIGHT"),
+                                                  (.rewind, "REWIND"), (.fastForward, "FASTFORWARD"), (.settings, "MENU")]
+        for (button, name) in expected {
+            XCTAssertEqual(button.frame, "type:button\nname:\(name)\n\n", "The TV only understands these exact LG key names, so \(name) must not be renamed")
+        }
+    }
     func testButtonsAndAppShortcutsHaveExactWireSemantics() throws {
         XCTAssertEqual(RemoteButton.ok.frame, "type:button\nname:ENTER\n\n", "OK must confirm keyboard focus rather than click the mouse pointer")
         XCTAssertEqual(RemoteButton.back.frame, "type:button\nname:BACK\n\n")
