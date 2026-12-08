@@ -32,6 +32,24 @@ final class RemoteCoreTests: XCTestCase {
         XCTAssertNil(queue.nextFrame())
     }
 
+    func testWheelStepsCombineWithoutOvertakingPointerMovesOrClicks() {
+        var queue = PointerQueue()
+        queue.append(.scroll(steps: 0))
+        queue.append(.move(dx: 4, dy: 2))
+        queue.append(.scroll(steps: 1))
+        queue.append(.scroll(steps: 2))
+        queue.append(.scroll(steps: -2))
+        queue.append(.click)
+        queue.append(.scroll(steps: -1))
+
+        XCTAssertEqual(queue.nextFrame(), "type:move\ndx:4.0\ndy:2.0\ndown:0\n\n")
+        XCTAssertEqual(queue.nextFrame(), "type:scroll\ndx:0\ndy:3\n\n")
+        XCTAssertEqual(queue.nextFrame(), "type:scroll\ndx:0\ndy:-2\n\n", "Reversing at the end of a page must still scroll back")
+        XCTAssertEqual(queue.nextFrame(), "type:click\n\n", "A tap after scrolling must act on the scrolled page")
+        XCTAssertEqual(queue.nextFrame(), "type:scroll\ndx:0\ndy:-1\n\n")
+        XCTAssertNil(queue.nextFrame())
+    }
+
     func testVolumeRockerSendsOneNativeRemoteKeyPerTap() {
         var queue = PointerQueue()
         for key in [RemoteButton.volumeUp, .volumeDown, .mute] { queue.append(.button(key)) }

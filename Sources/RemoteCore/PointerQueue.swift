@@ -1,5 +1,6 @@
 enum PointerCommand {
     case move(dx: Double, dy: Double)
+    case scroll(steps: Int)
     case click
     case button(RemoteButton)
 }
@@ -18,6 +19,12 @@ struct PointerQueue {
                 }
                 return
             }
+        } else if case let .scroll(steps) = command {
+            guard steps != 0 else { return }
+            if case let .scroll(previous) = pending.last, previous.signum() == steps.signum() {
+                pending[pending.count - 1] = .scroll(steps: previous + steps)
+                return
+            }
         }
         pending.append(command)
     }
@@ -26,6 +33,7 @@ struct PointerQueue {
         guard !pending.isEmpty else { return nil }
         switch pending.removeFirst() {
         case let .move(dx, dy): return "type:move\ndx:\(dx)\ndy:\(dy)\ndown:0\n\n"
+        case let .scroll(steps): return "type:scroll\ndx:0\ndy:\(steps)\n\n"
         case .click: return "type:click\n\n"
         case let .button(button): return button.frame
         }

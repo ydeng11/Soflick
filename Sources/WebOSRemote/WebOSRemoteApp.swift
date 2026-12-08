@@ -171,20 +171,34 @@ struct RemoteView: View {
         if sheet == nil, model.keyboardSession != nil { keyboardPresented = true }
     }
     private var touchpad: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 36).fill(LinearGradient(colors: [.white.opacity(0.12), .white.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(RoundedRectangle(cornerRadius: 36).stroke(.white.opacity(0.08)))
-            VStack(spacing: 10) {
-                Image(systemName: "cursorarrow").font(.title2).foregroundStyle(accent)
-                Text("Slide to move · Tap to click").font(.subheadline).foregroundStyle(.secondary)
+        HStack(spacing: 0) {
+            ZStack {
+                VStack(spacing: 10) {
+                    Image(systemName: "cursorarrow").font(.title2).foregroundStyle(accent)
+                    Text("Slide to move · Tap to click").font(.subheadline).foregroundStyle(.secondary)
+                }.accessibilityHidden(true)
+                CursorTouchpad { command in
+                    if case .click = command { model.performRemoteAction { model.sendPointer(command) } }
+                    else { model.sendPointer(command) }
+                }
             }
-            .accessibilityHidden(true)
-            CursorTouchpad { command in
-                if case .click = command { model.performRemoteAction { model.sendPointer(command) } }
-                else { model.sendPointer(command) }
+            ZStack {
+                VStack(spacing: 8) {
+                    Image(systemName: "arrow.up")
+                    Text("Scroll").font(.caption)
+                    Image(systemName: "arrow.down")
+                }.foregroundStyle(accent).accessibilityHidden(true)
+                CursorTouchpad(scrollsPage: true, send: model.sendPointer)
             }
+            .frame(width: 60)
+            .background(accent.opacity(0.12))
+            .overlay(alignment: .leading) { Divider() }
+            .disabled(!model.ready)
         }
         .frame(height: 270)
+        .background(LinearGradient(colors: [.white.opacity(0.12), .white.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        .clipShape(RoundedRectangle(cornerRadius: 36))
+        .overlay(RoundedRectangle(cornerRadius: 36).strokeBorder(.white.opacity(0.08)).allowsHitTesting(false))
         .disabled(!model.remoteControlsEnabled)
     }
     private func control(_ label: String, icon: String, action: @escaping () -> Void) -> some View {

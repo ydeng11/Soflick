@@ -515,6 +515,9 @@ enum SecretStore {
         if demo {
             switch command {
             case .move: if notice != "Demo: Cursor moved" { notice = "Demo: Cursor moved" }
+            case let .scroll(steps):
+                let message = steps > 0 ? "Demo: Scroll down" : "Demo: Scroll up"
+                if notice != message { notice = message }
             case .click: notice = "Demo: Cursor click"
             case let .button(button): notice = "Demo: \(button.rawValue)"
             }

@@ -79,6 +79,30 @@ final class RemoteUITests: XCTestCase {
             XCTAssertEqual(pad.frame.minY, before.minY, accuracy: 2, "A vertical drag inside the pad must control the TV without scrolling the remote")
         }
     }
+    func testScrollStripKeepsTheGestureWhereItStarted() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo"]
+        app.launch()
+        let pad = app.buttons["Cursor touchpad"]
+        let strip = app.descendants(matching: .any)["TV page scroll strip"].firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(strip.frame.minX, pad.frame.maxX - 1)
+        pad.tap() // Make the demo feedback visible before measuring the layout.
+        let top = pad.frame.minY
+        let stripCenter = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let padTop = pad.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.2))
+        stripCenter.press(forDuration: 0.05, thenDragTo: padTop)
+        XCTAssertTrue(app.staticTexts["Demo: Scroll down"].exists, "Swiping up and leaving the strip should reveal more of the page")
+        stripCenter.tap()
+        XCTAssertTrue(app.staticTexts["Demo: Scroll down"].exists, "Tapping the wheel surface must not select a link")
+        stripCenter.press(forDuration: 0.05, thenDragTo: stripCenter.withOffset(CGVector(dx: 0, dy: 80)))
+        XCTAssertTrue(app.staticTexts["Demo: Scroll up"].exists)
+        XCTAssertEqual(pad.frame.minY, top, accuracy: 2, "Using the wheel must not scroll the phone remote")
+        padTop.press(forDuration: 0.05, thenDragTo: stripCenter)
+        XCTAssertTrue(app.staticTexts["Demo: Cursor moved"].exists, "Pointing across the strip must still move the cursor")
+    }
+
     func testVolumeSliderOneTapMuteAndSinglePlaybackButton() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]

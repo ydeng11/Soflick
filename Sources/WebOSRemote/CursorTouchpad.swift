@@ -2,34 +2,43 @@ import SwiftUI
 
 struct CursorTouchpad: UIViewRepresentable {
     @Environment(\.isEnabled) private var isEnabled
+    var scrollsPage = false
     let send: (PointerCommand) -> Void
 
     func makeUIView(context: Context) -> Pad {
-        Pad()
+        Pad(scrollsPage: scrollsPage)
     }
 
     func updateUIView(_ pad: Pad, context: Context) {
         pad.send = send
         pad.isUserInteractionEnabled = isEnabled
-        pad.accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
+        pad.accessibilityTraits = scrollsPage ? .adjustable : .button
+        if !isEnabled { pad.accessibilityTraits.insert(.notEnabled) }
     }
 
     final class Pad: UIView, UIGestureRecognizerDelegate {
         var send: ((PointerCommand) -> Void)?
+        private let scrollsPage: Bool
+        private let pointsPerWheelStep: CGFloat = 20
 
-        override init(frame: CGRect) {
-            super.init(frame: frame)
+        init(scrollsPage: Bool) {
+            self.scrollsPage = scrollsPage
+            super.init(frame: .zero)
             let pan = UIPanGestureRecognizer(target: self, action: #selector(drag))
             pan.maximumNumberOfTouches = 1
             pan.delegate = self
             addGestureRecognizer(pan)
-            let tap = UITapGestureRecognizer(target: self, action: #selector(click))
-            tap.require(toFail: pan)
-            addGestureRecognizer(tap)
-
             isAccessibilityElement = true
-            accessibilityLabel = "Cursor touchpad"
-            accessibilityHint = "Slide to move the TV cursor. Tap to click."
+            if scrollsPage {
+                accessibilityLabel = "TV page scroll strip"
+                accessibilityHint = "Adjust to scroll the TV page."
+            } else {
+                let tap = UITapGestureRecognizer(target: self, action: #selector(click))
+                tap.require(toFail: pan)
+                addGestureRecognizer(tap)
+                accessibilityLabel = "Cursor touchpad"
+                accessibilityHint = "Slide to move the TV cursor. Tap to click."
+            }
         }
 
         required init?(coder: NSCoder) { fatalError("Use init(frame:)") }
@@ -43,6 +52,14 @@ struct CursorTouchpad: UIViewRepresentable {
         @objc private func drag(_ pan: UIPanGestureRecognizer) {
             guard pan.state == .began || pan.state == .changed || pan.state == .ended else { return }
             let delta = pan.translation(in: window)
+            if scrollsPage {
+                // Keep sub-step travel until the finger crosses the next wheel notch.
+                let steps = Int(-delta.y / pointsPerWheelStep)
+                guard steps != 0 else { return }
+                pan.setTranslation(CGPoint(x: 0, y: delta.y + CGFloat(steps) * pointsPerWheelStep), in: window)
+                send?(.scroll(steps: steps))
+                return
+            }
             pan.setTranslation(.zero, in: window)
             guard delta != .zero else { return }
             send?(.move(dx: delta.x * 2, dy: delta.y * 2))
@@ -51,9 +68,17 @@ struct CursorTouchpad: UIViewRepresentable {
         @objc private func click() { send?(.click) }
 
         override func accessibilityActivate() -> Bool {
-            guard isUserInteractionEnabled else { return false }
+            guard isUserInteractionEnabled, !scrollsPage else { return false }
             click()
             return true
+        }
+
+        override func accessibilityIncrement() {
+            if isUserInteractionEnabled && scrollsPage { send?(.scroll(steps: 1)) }
+        }
+
+        override func accessibilityDecrement() {
+            if isUserInteractionEnabled && scrollsPage { send?(.scroll(steps: -1)) }
         }
     }
 }

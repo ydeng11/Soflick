@@ -6,7 +6,7 @@ A native iPhone remote for LG webOS TVs, built with SwiftUI. Soflick connects di
 
 ## Features
 
-- Slide on the touchpad to move the TV cursor and tap to click. Use OK to activate the focused item, or use Back and Home.
+- Slide on the main touchpad to move the TV cursor and tap to click. In the TV browser, swipe up on the right-hand **Scroll** strip to read farther down the page, or swipe down to go back up. Use OK to activate the focused item, or use Back and Home.
 - Volume up/down, tap the speaker to mute or unmute, and one Play/Pause button. If the active TV app does not report its playback state, the button offers a choice of Play or Pause.
 - Wake a TV from standby by tapping a TV control.
 - Search and launch installed apps; choose and reorder favorites for each TV.
