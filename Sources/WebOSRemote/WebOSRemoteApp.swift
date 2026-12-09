@@ -64,23 +64,28 @@ struct RemoteView: View {
                         control("Keyboard", icon: "keyboard") { model.openTVKeyboard(); keyboardPresented = true }
                     }
                     .disabled(!model.remoteControlsEnabled)
-                    HStack(spacing: 16) {
-                        Button { model.performRemoteAction { sheet = .apps } } label: { Label("Apps", systemImage: "square.grid.2x2") }
-                        Spacer()
-                        Button { model.performRemoteAction { sheet = .inputs } } label: { Label("Inputs", systemImage: "cable.connector") }
-                    }.disabled(!model.remoteControlsEnabled)
-                    HStack(spacing: 8) {
-                        control("Rewind", icon: "backward.fill") { model.press(.rewind) }
-                        control("Play/Pause", icon: "playpause.fill") { model.togglePlayback() }
-                            .disabled(model.playbackBusy)
-                            .confirmationDialog("The TV app did not report its playback state.",
-                                                isPresented: $playbackChoicesPresented, titleVisibility: .visible) {
-                                Button("Play") { model.setPlayback(.play) }
-                                Button("Pause") { model.setPlayback(.pause) }
-                                Button("Cancel", role: .cancel) {}
+                    HStack(alignment: .center, spacing: 16) {
+                        VStack(spacing: 12) {
+                            HStack(spacing: 16) {
+                                Button { model.performRemoteAction { sheet = .apps } } label: { Label("Apps", systemImage: "square.grid.2x2").frame(minHeight: 44) }
+                                Spacer()
+                                Button { model.performRemoteAction { sheet = .inputs } } label: { Label("Inputs", systemImage: "cable.connector").frame(minHeight: 44) }
                             }
-                        control("Fast forward", icon: "forward.fill") { model.press(.fastForward) }
-                        volumeControls
+                            HStack(spacing: 8) {
+                                control("Rewind", icon: "backward.fill") { model.press(.rewind) }
+                                control("Play/Pause", icon: "playpause.fill") { model.togglePlayback() }
+                                    .disabled(model.playbackBusy)
+                                    .confirmationDialog("The TV app did not report its playback state.",
+                                                        isPresented: $playbackChoicesPresented, titleVisibility: .visible) {
+                                        Button("Play") { model.setPlayback(.play) }
+                                        Button("Pause") { model.setPlayback(.pause) }
+                                        Button("Cancel", role: .cancel) {}
+                                    }
+                                control("Fast forward", icon: "forward.fill") { model.press(.fastForward) }
+                                muteButton
+                            }
+                        }
+                        volumeRocker
                     }.disabled(!model.remoteControlsEnabled)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -141,27 +146,35 @@ struct RemoteView: View {
             }
         }
     }
-    private var volumeControls: some View {
+    private var muteButton: some View {
         let isMuted = model.muted == true
-        return HStack(spacing: 2) {
-            Button { model.performRemoteAction { model.toggleMute() } } label: {
-                Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .font(.title3.weight(.medium)).foregroundStyle(isMuted ? Color.orange : accent)
-                    .frame(width: 36, height: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel(isMuted ? "Unmute" : "Mute")
-            .accessibilityValue(model.muted.map { $0 ? "Muted" : "Sound on" } ?? "")
-            .accessibilityIdentifier("muteButton")
-            volumeStep("Volume down", icon: "minus", key: .volumeDown)
-            if let level = model.volume {
-                Text(isMuted ? "Muted" : "\(level)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(isMuted ? Color.orange : .secondary)
-                    .frame(minWidth: 24).accessibilityIdentifier("volumeStatus")
-            }
-            volumeStep("Volume up", icon: "plus", key: .volumeUp)
+        return Button { model.performRemoteAction { model.toggleMute() } } label: {
+            Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.title3.weight(.medium)).foregroundStyle(isMuted ? Color.orange : accent)
+                .frame(maxWidth: .infinity).frame(minWidth: 44, minHeight: 54).contentShape(Rectangle())
         }
-        .padding(.horizontal, 6)
-        .background(.white.opacity(0.06), in: Capsule())
+        .accessibilityLabel(isMuted ? "Unmute" : "Mute")
+        .accessibilityValue(model.muted.map { $0 ? "Muted" : "Sound on" } ?? "")
+        .accessibilityIdentifier("muteButton")
+    }
+    // A vertical VOL rocker, as on LG's Magic Remote: + on top, − below, the level between.
+    private var volumeRocker: some View {
+        VStack(spacing: 0) {
+            volumeStep("Volume up", icon: "plus", key: .volumeUp)
+            if let level = model.volume {
+                Text(model.muted == true ? "Muted" : "\(level)")
+                    .font(.caption2.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(model.muted == true ? Color.orange : .secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .accessibilityIdentifier("volumeStatus")
+            } else {
+                Text("VOL").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            volumeStep("Volume down", icon: "minus", key: .volumeDown)
+        }
+        .frame(width: 60)
+        .background(.white.opacity(0.07), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.06)).allowsHitTesting(false))
     }
     private func presentAutomaticKeyboard() {
         if sheet == nil, model.keyboardSession != nil { keyboardPresented = true }
@@ -215,7 +228,7 @@ struct RemoteView: View {
     }
     private func volumeStep(_ label: String, icon: String, key: RemoteButton) -> some View {
         Button { model.performRemoteAction { model.press(key) } } label: {
-            Image(systemName: icon).font(.body.weight(.semibold)).frame(width: 32, height: 44).contentShape(Rectangle())
+            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(accent).frame(width: 60, height: 50).contentShape(Rectangle())
         }.accessibilityLabel(label)
     }
     private func control(_ label: String, icon: String, action: @escaping () -> Void) -> some View {

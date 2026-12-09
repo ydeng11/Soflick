@@ -124,19 +124,28 @@ final class RemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Demo: Cursor moved"].exists, "Pointing across the strip must still move the cursor")
     }
 
-    func testCompactVolumeStepsShareTheMediaRowAndOneTapMute() {
+    func testVolumeRockerStandsBesideTheMediaRowsWithRoomyKeys() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         app.launch()
         // A slider only reaches TV speakers; volume keys reach receivers too, so steps are the one control.
         XCTAssertFalse(app.sliders["volumeSlider"].exists)
         let up = app.buttons["Volume up"], down = app.buttons["Volume down"], apps = app.buttons["Apps"]
-        let play = app.buttons["Play/Pause"], inputs = app.buttons["Inputs"]
+        let play = app.buttons["Play/Pause"], inputs = app.buttons["Inputs"], mute = app.buttons["Mute"]
         XCTAssertTrue(up.isHittable && down.isHittable)
-        XCTAssertEqual(up.frame.midY, play.frame.midY, accuracy: 4, "Sound controls sit with playback, not in a row of their own")
-        XCTAssertLessThan(apps.frame.height, 40, "Apps must stay on one line")
-        XCTAssertLessThan(inputs.frame.height, 40, "Inputs must stay on one line")
-        XCTAssertLessThanOrEqual(up.frame.maxX, app.windows.firstMatch.frame.maxX, "The media row must fit the screen")
+        // Like the Magic Remote's VOL rocker: + over −, sharing one column, each a full thumb target.
+        XCTAssertLessThan(up.frame.maxY, down.frame.minY + 1, "Volume up must sit above volume down")
+        XCTAssertEqual(up.frame.midX, down.frame.midX, accuracy: 2, "The rocker is one column")
+        for key in [up, down] {
+            XCTAssertGreaterThanOrEqual(key.frame.width, 44, "Volume keys must not be cramped")
+            XCTAssertGreaterThanOrEqual(key.frame.height, 44, "Volume keys must not be cramped")
+        }
+        XCTAssertGreaterThan(up.frame.minX, inputs.frame.maxX, "The rocker stands beside the rows, not inside them")
+        XCTAssertGreaterThan(up.frame.minX, play.frame.maxX)
+        XCTAssertEqual(mute.frame.midY, play.frame.midY, accuracy: 4, "Mute sits with playback")
+        XCTAssertLessThan(apps.frame.height, 50, "Apps must stay on one line")
+        XCTAssertLessThan(inputs.frame.height, 50, "Inputs must stay on one line")
+        XCTAssertLessThanOrEqual(up.frame.maxX, app.windows.firstMatch.frame.maxX, "The rocker must fit the screen")
         XCTAssertEqual(app.staticTexts["volumeStatus"].label, "12", "A TV that reports its level still shows it")
         up.tap()
         XCTAssertTrue(app.staticTexts["Demo: VOLUMEUP"].waitForExistence(timeout: 2))

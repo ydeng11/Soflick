@@ -1,10 +1,10 @@
 # Volume, playback and power
 
-A compact volume control sits at the end of the media row, after Rewind, Play/Pause and Fast forward: one tap on the speaker mutes, `Volume down`/`Volume up` send the TV's volume keys (which also reach a receiver or soundbar over HDMI-CEC), and the level shows between them when the TV reports one for its own speakers. A single Play/Pause button toggles playback. Power asks before turning a connected TV off, and wakes a sleeping one with Wake-on-LAN.
+A vertical volume rocker, like the VOL rocker on LG's Magic Remote, stands to the right of the Apps/Inputs and media rows, under the touchpad's scroll strip: `Volume up` on top, `Volume down` below, sent as `audio/volumeUp`/`audio/volumeDown` (these also reach a receiver or soundbar over HDMI-CEC), with the level between them when the TV reports one for its own speakers. Mute is the fourth button of the media row, after Rewind, Play/Pause and Fast forward. A single Play/Pause button toggles playback. Power asks before turning a connected TV off, and wakes a sleeping one with Wake-on-LAN.
 
 ## Sub-features
 
-- `vol-steps` `Volume up`/`Volume down` send `VOLUMEUP`/`VOLUMEDOWN` and share the media row.
+- `vol-steps` `Volume up`/`Volume down` show `Demo: VOLUMEUP`/`Demo: VOLUMEDOWN` in demo (live: `audio/volumeUp`/`audio/volumeDown`) and stand in the rocker beside the media rows.
 - `vol-mute` the speaker toggles `Mute`/`Unmute`; `volumeStatus` reads `Muted`, then the level.
 - `vol-level` `volumeStatus` appears only when the TV reports a level for its own speakers.
 - `play-toggle` `Play/Pause` alternates `Pause` and `Play`.
@@ -13,7 +13,7 @@ A compact volume control sits at the end of the media row, after Rewind, Play/Pa
 
 ## How to get to it (user POV)
 
-- The capsule at the right end of the media row.
+- The vertical rocker right of the Apps/Inputs and media rows; the speaker button at the end of the media row.
 - The Play/Pause button of the media row.
 - The power button at the top right of the header.
 
@@ -23,7 +23,7 @@ Preconditions:
 
 - Fresh demo launch (volume `12`, unmuted, playing); `$V doctor "$RUN"` all `ok`.
 
-- **Steps and mute.** Tap `Volume up`, `Volume down`, `Mute`, `Unmute`. Scripted: `$V journey "$RUN" testCompactVolumeStepsShareTheMediaRowAndOneTapMute`. Notices `Demo: VOLUMEUP`, `Demo: VOLUMEDOWN`, `Demo: Muted` (status `Muted`), `Demo: Unmuted` (status `12`), then `Demo: Pause`, `Demo: Play`.
+- **Steps and mute.** Tap `Volume up`, `Volume down`, `Mute`, `Unmute`. Scripted: `$V journey "$RUN" testVolumeRockerStandsBesideTheMediaRowsWithRoomyKeys`. Notices `Demo: VOLUMEUP`, `Demo: VOLUMEDOWN`, `Demo: Muted` (status `Muted`), `Demo: Unmuted` (status `12`), then `Demo: Pause`, `Demo: Play`.
 - **Power off.** Tap `Turn off TV`, choose `Cancel`, then again and choose `Turn Off`. Scripted: `$V journey "$RUN" testPowerButtonAsksBeforeTurningOffTheTV`. Cancel leaves no `Demo: TV off`; Turn Off shows it.
 - **Power wake.** Launch with `-tvHost 192.168.254.238 -wakeMAC.192.168.254.238 02:00:00:12:34:56 -tvReconnectPaused NO`, tap `Turn on TV`. Scripted: `$V journey "$RUN" testPowerWakesASleepingTVWithoutAskingToTurnItOff`. Expect a `Wake requested…` (or network error) notice and no confirmation.
 - **Proof.** Screenshots of the media row before and after each step; check `Apps` and `Inputs` stay on one line.
