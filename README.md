@@ -64,7 +64,7 @@ $PY Tests/TVSimulator/run_ios_tv_integration.py --host $HOST --interactions
 $PY Tests/TVSimulator/server.py --host $HOST
 ```
 
-Evidence lands in `.planning/verification/`; check the journal for the exact commands the TV received. A simulator pass proves UI, transport and modeled TV state, not real-TV compatibility. Confirm on the physical TV with the [device validation checklist](docs/device-validation.md).
+Evidence lands in `.planning/verification/<output name>/` (default `ios-tv-integration`). A run stops with "Existing file at -resultBundlePath" if that folder already holds a result, so pass a fresh `--output-name` for each run. Check the run's `journal.json` for the exact commands the TV received. A simulator pass proves UI, transport and modeled TV state, not real-TV compatibility. Confirm on the physical TV with the [device validation checklist](docs/device-validation.md).
 
 ## Compatibility and privacy
 
