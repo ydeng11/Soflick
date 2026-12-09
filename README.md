@@ -48,6 +48,24 @@ swift test
 
 Native app and demo UI tests are included in the Xcode scheme. See [simulator testing](docs/simulator-testing.md) for build and test commands and verification limits.
 
+## Development
+
+Verify TV-facing changes against the webOS simulator before testing on a physical TV. The simulator in `Tests/TVSimulator/` is a local-only harness (git-ignored). It serves a synthetic C5/webOS25 SSAP TV over TLS on your Mac and records a journal of what it received. Run it from the repository root with its Python environment, `.planning/build/webos-sim-venv`:
+
+```sh
+PY=.planning/build/webos-sim-venv/bin/python
+HOST=$(ipconfig getifaddr en0)   # an address on this Mac, never the TV's
+
+# Build the app, pair it with the simulated TV in a fresh iOS simulator, run the UI tests
+$PY Tests/TVSimulator/run_ios_tv_integration.py --host $HOST --interactions
+# Other modes: --preflight, --keyboard-e2e; narrow with --only-testing <XCTest selector>
+
+# Or run the simulated TV alone and drive the app by hand
+$PY Tests/TVSimulator/server.py --host $HOST
+```
+
+Evidence lands in `.planning/verification/`; check the journal for the exact commands the TV received. A simulator pass proves UI, transport and modeled TV state, not real-TV compatibility. Confirm on the physical TV with the [device validation checklist](docs/device-validation.md).
+
 ## Compatibility and privacy
 
 Soflick uses the TV's local SSAP WebSocket and pointer services. Pairing credentials and the TV certificate fingerprint are stored in device-only Keychain items. A changed TV certificate requires explicit approval and fresh pairing. Soflick reconnects to the saved TV when you open the app or return to it. It retries a dropped connection while you use the remote. Choosing **Disconnect** pauses automatic connections until you choose **Connect to TV**.
