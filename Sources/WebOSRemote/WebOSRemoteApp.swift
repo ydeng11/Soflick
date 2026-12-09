@@ -64,14 +64,12 @@ struct RemoteView: View {
                         control("Keyboard", icon: "keyboard") { model.openTVKeyboard(); keyboardPresented = true }
                     }
                     .disabled(!model.remoteControlsEnabled)
-                    HStack(spacing: 8) {
-                        Button { model.performRemoteAction { sheet = .apps } } label: { Label("Apps", systemImage: "square.grid.2x2").fixedSize() }
-                        Spacer(minLength: 0)
-                        volumeControls
-                        Spacer(minLength: 0)
-                        Button { model.performRemoteAction { sheet = .inputs } } label: { Label("Inputs", systemImage: "cable.connector").fixedSize() }
-                    }.disabled(!model.remoteControlsEnabled)
                     HStack(spacing: 16) {
+                        Button { model.performRemoteAction { sheet = .apps } } label: { Label("Apps", systemImage: "square.grid.2x2") }
+                        Spacer()
+                        Button { model.performRemoteAction { sheet = .inputs } } label: { Label("Inputs", systemImage: "cable.connector") }
+                    }.disabled(!model.remoteControlsEnabled)
+                    HStack(spacing: 8) {
                         control("Rewind", icon: "backward.fill") { model.press(.rewind) }
                         control("Play/Pause", icon: "playpause.fill") { model.togglePlayback() }
                             .disabled(model.playbackBusy)
@@ -82,6 +80,7 @@ struct RemoteView: View {
                                 Button("Cancel", role: .cancel) {}
                             }
                         control("Fast forward", icon: "forward.fill") { model.press(.fastForward) }
+                        volumeControls
                     }.disabled(!model.remoteControlsEnabled)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
@@ -144,11 +143,11 @@ struct RemoteView: View {
     }
     private var volumeControls: some View {
         let isMuted = model.muted == true
-        return HStack(spacing: 4) {
+        return HStack(spacing: 2) {
             Button { model.performRemoteAction { model.toggleMute() } } label: {
                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .font(.title3.weight(.medium)).foregroundStyle(isMuted ? Color.orange : accent)
-                    .frame(width: 40, height: 44).contentShape(Rectangle())
+                    .frame(width: 36, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(isMuted ? "Unmute" : "Mute")
             .accessibilityValue(model.muted.map { $0 ? "Muted" : "Sound on" } ?? "")
@@ -157,7 +156,7 @@ struct RemoteView: View {
             if let level = model.volume {
                 Text(isMuted ? "Muted" : "\(level)")
                     .font(.caption.monospacedDigit()).foregroundStyle(isMuted ? Color.orange : .secondary)
-                    .frame(minWidth: 28).accessibilityIdentifier("volumeStatus")
+                    .frame(minWidth: 24).accessibilityIdentifier("volumeStatus")
             }
             volumeStep("Volume up", icon: "plus", key: .volumeUp)
         }
@@ -216,7 +215,7 @@ struct RemoteView: View {
     }
     private func volumeStep(_ label: String, icon: String, key: RemoteButton) -> some View {
         Button { model.performRemoteAction { model.press(key) } } label: {
-            Image(systemName: icon).font(.body.weight(.semibold)).frame(width: 36, height: 44).contentShape(Rectangle())
+            Image(systemName: icon).font(.body.weight(.semibold)).frame(width: 32, height: 44).contentShape(Rectangle())
         }.accessibilityLabel(label)
     }
     private func control(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
