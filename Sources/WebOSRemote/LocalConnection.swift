@@ -132,6 +132,14 @@ enum SecretStore {
     /// nil until the TV reports it; external speakers may never report a level.
     @Published private(set) var volume: Int?
     @Published private(set) var muted: Bool?
+    // Slider drags are coalesced so the TV never gets a backlog of levels.
+    private var volumeTarget: Int?
+    // Change events may omit these, so the last reported values stand until the TV sends new ones.
+    private var soundOutput: String?
+    private var volumeAdjustable = true
+    private var volumeWorker: Task<Void, Never>?
+    // Demo stand-in for a receiver, which never reports a level the slider could trust.
+    private var demoReceiverLevel = 38
     /// While the slider is held, TV echoes must not pull the thumb back.
     var installedApps: [InstalledApp] { appLibrary.apps }
     var favoriteApps: [InstalledApp] { appLibrary.favorites }
@@ -198,7 +206,10 @@ enum SecretStore {
         libraryHost = self.demo ? "demo" : host
         let selected = defaults.stringArray(forKey: favoritesKey) ?? (self.demo ? TVApp.allCases.map(\.rawValue) : [])
         appLibrary = AppLibrary(apps: self.demo ? Self.demoCatalog : [], favoriteIDs: selected)
-        if self.demo { ready = true; status = "Demo • no TV connection"; volume = 12; muted = false }
+        if self.demo {
+            ready = true; status = "Demo • no TV connection"; muted = false
+            volume = defaults.string(forKey: "demoSoundOutput") == "external_arc" ? nil : 12
+        }
         else { companionLink = SecretStore.read("companion:" + host) ?? "" }
         if self.demo { inputs = [TVInput(id: "HDMI_1", title: "HDMI 1", connected: true), TVInput(id: "HDMI_2", title: "HDMI 2", connected: false)] }
     }
@@ -258,6 +269,7 @@ enum SecretStore {
         closeLiveKeyboard()
         tvKeyboardFocused = false
         foregroundAppID = nil; companionFocusedApp = nil
+        volumeWorker?.cancel(); volumeWorker = nil; volumeTarget = nil; soundOutput = nil; volumeAdjustable = true
         if !demo { volume = nil; muted = nil }
         companionWorker?.cancel(); companionWorker = nil
         companionSession?.invalidateAndCancel(); companionSession = nil; monitoredCompanionLink = ""
@@ -440,7 +452,7 @@ enum SecretStore {
                     notice = rejected ? "The TV did not allow power off. Open Connection, choose Pair again, and approve on the TV." : "TV turning off"
                     continue
                 }
-                if purpose == "setMute" || purpose == "volumeStep" {
+                if purpose == "setMute" || purpose == "volumeStep" || purpose == "setVolume" {
                     if rejected { notice = purpose == "setMute" ? "The TV rejected mute." : "The TV rejected the volume change." }
                     continue
                 }
@@ -502,7 +514,13 @@ enum SecretStore {
             openTVKeyboard()
             return
         }
-        if let uri = button.audioRequest, !demo {
+        if let uri = button.audioRequest {
+            if demo {
+                let delta = button == .volumeUp ? 1 : -1
+                if let level = volume { volume = max(0, min(100, level + delta)); notice = "Demo: \(button.rawValue)" }
+                else { demoReceiverLevel += delta; notice = "Demo: \(button.rawValue) • receiver \(demoReceiverLevel)" }
+                return
+            }
             Task {
                 do { try await request(uri, purpose: "volumeStep") }
                 catch { notice = "Volume could not be sent." }
@@ -546,12 +564,37 @@ enum SecretStore {
         let status = payload["volumeStatus"] as? [String: Any] ?? payload
         if let mute = (status["muteStatus"] ?? status["muted"] ?? status["mute"]) as? Bool { muted = mute }
         // With a receiver or soundbar the TV's own level is not what the user hears.
-        let output = status["soundOutput"] as? String
-        if status["adjustVolume"] as? Bool == false || (output.map { !["tv_speaker", "tv_speaker_headphone", "headphone"].contains($0) } ?? false) {
+        if let output = status["soundOutput"] as? String { soundOutput = output }
+        if let adjustable = status["adjustVolume"] as? Bool { volumeAdjustable = adjustable }
+        if !volumeAdjustable || (soundOutput.map { !["tv_speaker", "tv_speaker_headphone", "headphone"].contains($0) } ?? false) {
             volume = nil
             return
         }
+        guard volumeWorker == nil else { return }
         if let level = status["volume"] as? Int { volume = level >= 0 ? level : nil }
+    }
+
+    /// Sets an exact level; only TV speakers honor it, so callers offer it only when the TV reports a level.
+    func setVolume(_ level: Int) {
+        guard ready else { return }
+        let level = max(0, min(100, level))
+        volume = level
+        if demo { notice = "Demo: Volume \(level)"; return }
+        volumeTarget = level
+        guard volumeWorker == nil else { return }
+        let current = attempt
+        // At most one request every 120 ms, always ending on the latest level.
+        volumeWorker = Task { [weak self] in
+            var lastSent: Int?
+            while let self, current == self.attempt, let target = self.volumeTarget, target != lastSent {
+                do { try await self.request("audio/setVolume", payload: ["volume": target], purpose: "setVolume") }
+                catch { self.notice = "Volume could not be sent."; break }
+                lastSent = target
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+            guard let self, current == self.attempt else { return }
+            self.volumeWorker = nil
+        }
     }
 
     func toggleMute() {

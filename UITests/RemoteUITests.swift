@@ -124,47 +124,69 @@ final class RemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Demo: Cursor moved"].exists, "Pointing across the strip must still move the cursor")
     }
 
-    func testVolumeRockerStandsBesideTheMediaRowsWithRoomyKeys() {
+    func testVolumeButtonOpensAnExactSliderOnTVSpeakers() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         app.launch()
-        // A slider only reaches TV speakers; volume keys reach receivers too, so steps are the one control.
-        XCTAssertFalse(app.sliders["volumeSlider"].exists)
-        let up = app.buttons["Volume up"], down = app.buttons["Volume down"], apps = app.buttons["Apps"]
-        let play = app.buttons["Play/Pause"], inputs = app.buttons["Inputs"], mute = app.buttons["Mute"]
-        XCTAssertTrue(up.isHittable && down.isHittable)
-        // Like the Magic Remote's VOL rocker: + over −, sharing one column, each a full thumb target.
-        XCTAssertLessThan(up.frame.maxY, down.frame.minY + 1, "Volume up must sit above volume down")
-        XCTAssertEqual(up.frame.midX, down.frame.midX, accuracy: 2, "The rocker is one column")
-        for key in [up, down] {
-            XCTAssertGreaterThanOrEqual(key.frame.width, 44, "Volume keys must not be cramped")
-            XCTAssertGreaterThanOrEqual(key.frame.height, 44, "Volume keys must not be cramped")
-        }
-        XCTAssertGreaterThan(up.frame.minX, inputs.frame.maxX, "The rocker stands beside the rows, not inside them")
-        XCTAssertGreaterThan(up.frame.minX, play.frame.maxX)
-        XCTAssertEqual(mute.frame.midY, play.frame.midY, accuracy: 4, "Mute sits with playback")
-        XCTAssertLessThan(apps.frame.height, 50, "Apps must stay on one line")
-        XCTAssertLessThan(inputs.frame.height, 50, "Inputs must stay on one line")
-        XCTAssertLessThanOrEqual(up.frame.maxX, app.windows.firstMatch.frame.maxX, "The rocker must fit the screen")
-        XCTAssertEqual(app.staticTexts["volumeStatus"].label, "12", "A TV that reports its level still shows it")
-        up.tap()
-        XCTAssertTrue(app.staticTexts["Demo: VOLUMEUP"].waitForExistence(timeout: 2))
-        down.tap()
-        XCTAssertTrue(app.staticTexts["Demo: VOLUMEDOWN"].waitForExistence(timeout: 2))
+        let volume = app.buttons["Volume"], play = app.buttons["Play/Pause"]
+        XCTAssertEqual(volume.frame.midY, play.frame.midY, accuracy: 4, "Volume is one button in the media row")
+        XCTAssertLessThan(app.buttons["Apps"].frame.height, 50, "Apps must stay on one line")
+        XCTAssertLessThan(app.buttons["Inputs"].frame.height, 50, "Inputs must stay on one line")
+        XCTAssertFalse(app.descendants(matching: .any)["volumeSlider"].exists, "The slider stays out of the way until asked for")
+        XCTAssertEqual(volume.value as? String, "12", "The button shows the TV's level")
+        volume.tap()
+        // TV speakers take an exact level, so the panel offers a real slider.
+        let slider = app.descendants(matching: .any)["volumeSlider"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["Volume up"].exists)
+        // Drag up from the bottom of the bar to about a third of its height, as a thumb would.
+        let bar = slider.frame, origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: bar.midX, dy: bar.maxY - 4))
+            .press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: bar.midX, dy: bar.maxY - bar.height * 0.3)))
+        XCTAssertTrue(app.staticTexts["notice"].label.hasPrefix("Demo: Volume"), "Dragging sets the TV level")
+        let level = Int(volume.value as? String ?? "") ?? -1
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "speakers-panel"; shot.lifetime = .keepAlways; add(shot)
+        XCTAssertTrue((25...35).contains(level), "Level follows the slider, got \(level); slider frame \(slider.frame)")
         app.buttons["Mute"].tap()
         XCTAssertTrue(app.staticTexts["Demo: Muted"].exists)
-        XCTAssertEqual(app.staticTexts["volumeStatus"].label, "Muted", "The remote must show that the TV is muted")
+        XCTAssertEqual(volume.value as? String, "Muted", "The remote must show that the TV is muted")
         app.buttons["Unmute"].tap()
         XCTAssertTrue(app.staticTexts["Demo: Unmuted"].exists)
-        XCTAssertEqual(app.staticTexts["volumeStatus"].label, "12")
-        for (label, result) in [("Play/Pause", "Pause"), ("Play/Pause", "Play")] {
-            let button = app.buttons[label]
-            XCTAssertTrue(button.isHittable)
-            button.tap()
-            XCTAssertTrue(app.staticTexts["Demo: " + result].exists)
+        app.buttons["Close volume"].tap()
+        XCTAssertFalse(slider.waitForExistence(timeout: 1), "Tapping outside closes the panel")
+        play.tap()
+        XCTAssertTrue(app.staticTexts["Demo: Pause"].exists, "Playback works once the panel is closed")
+    }
+
+    func testReceiverPanelOffersHoldableStepsNotASlider() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "-demoSoundOutput", "external_arc"]
+        app.launch()
+        app.buttons["Volume"].tap()
+        // A receiver moves a different amount per press depending on pace, so it gets steps, never a fake level.
+        let up = app.buttons["Volume up"], down = app.buttons["Volume down"]
+        XCTAssertTrue(up.waitForExistence(timeout: 2))
+        XCTAssertFalse(app.descendants(matching: .any)["volumeSlider"].exists)
+        for key in [up, down] {
+            XCTAssertGreaterThanOrEqual(key.frame.width, 44); XCTAssertGreaterThanOrEqual(key.frame.height, 44)
         }
-        XCTAssertFalse(app.buttons["Play"].exists)
-        XCTAssertFalse(app.buttons["Pause"].exists)
+        XCTAssertLessThan(up.frame.maxY, down.frame.minY + 1, "Volume up sits above volume down")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "receiver-panel"; shot.lifetime = .keepAlways; add(shot)
+        let notice = app.staticTexts["notice"]
+        func receiver() -> Int { Int(notice.label.split(separator: " ").last ?? "") ?? -1 }
+        up.tap()
+        XCTAssertEqual(receiver(), 39, "One tap sends one step")
+        down.tap()
+        XCTAssertEqual(receiver(), 38)
+        up.press(forDuration: 2)
+        let held = receiver()
+        XCTAssertGreaterThanOrEqual(held, 41, "Holding + keeps raising the volume")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(receiver(), held, "Steps stop the moment the key is released")
+        down.press(forDuration: 2)
+        XCTAssertLessThanOrEqual(receiver(), held - 3, "Holding − keeps lowering the volume")
+        app.buttons["Mute"].tap()
+        XCTAssertTrue(app.staticTexts["Demo: Muted"].exists)
     }
 
     func testPowerButtonAsksBeforeTurningOffTheTV() {
@@ -223,7 +245,7 @@ final class RemoteUITests: XCTestCase {
         let host = "192.168.254.237"
         app.launchArguments = ["-tvHost", host, "-wakeMAC." + host, "02:00:00:12:34:56", "-tvReconnectPaused", "NO"]
         app.launch()
-        for label in ["OK", "Rewind", "Fast forward", "TV settings", "Home", "Back", "Keyboard", "Apps", "Inputs", "Cursor touchpad", "Volume up", "Volume down", "Mute", "Play/Pause"] {
+        for label in ["OK", "Rewind", "Fast forward", "TV settings", "Home", "Back", "Keyboard", "Apps", "Inputs", "Cursor touchpad", "Volume", "Play/Pause"] {
             XCTAssertTrue(app.buttons[label].isEnabled, label)
         }
         app.buttons["Connection settings"].tap()
@@ -242,7 +264,7 @@ final class RemoteUITests: XCTestCase {
         app.launchArguments = ["-tvReconnectPaused", "YES"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Not connected"].exists)
-        for label in ["Volume up", "Volume down", "Mute", "Play/Pause"] {
+        for label in ["Volume", "Play/Pause"] {
             XCTAssertFalse(app.buttons[label].isEnabled)
         }
         XCTAssertFalse(app.buttons["OK"].isEnabled)

@@ -125,6 +125,17 @@ import XCTest
         model.applyVolumeStatus(["volumeStatus": ["volume": 15, "soundOutput": "tv_speaker", "adjustVolume": false]])
         XCTAssertNil(model.volume, "A TV that says its volume is not adjustable shows no level")
     }
+    func testAVolumeChangeThatOmitsTheOutputKeepsTheReceiverPanel() {
+        // Change events can carry only volume and mute. Missing soundOutput is not "TV speakers":
+        // showing the TV's count would put an exact slider in front of a receiver that ignores it.
+        let model = RemoteModel(demo: true)
+        model.applyVolumeStatus(["volumeStatus": ["volume": 15, "muteStatus": false, "soundOutput": "external_arc"]])
+        model.applyVolumeStatus(["volumeStatus": ["volume": 16, "muteStatus": false]])
+        XCTAssertNil(model.volume, "Still a receiver until the TV says otherwise")
+        model.applyVolumeStatus(["volumeStatus": ["volume": 16, "muteStatus": false, "soundOutput": "tv_speaker"]])
+        model.applyVolumeStatus(["volumeStatus": ["volume": 17, "muteStatus": false]])
+        XCTAssertEqual(model.volume, 17, "Back on TV speakers, level-only events update the level")
+    }
     func testOneTapMuteTogglesAndReportsState() {
         let model = RemoteModel(demo: true)
         XCTAssertEqual(model.muted, false)
