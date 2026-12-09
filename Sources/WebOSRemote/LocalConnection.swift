@@ -440,8 +440,8 @@ enum SecretStore {
                     notice = rejected ? "The TV did not allow power off. Open Connection, choose Pair again, and approve on the TV." : "TV turning off"
                     continue
                 }
-                if purpose == "setMute" {
-                    if rejected { notice = "The TV rejected mute." }
+                if purpose == "setMute" || purpose == "volumeStep" {
+                    if rejected { notice = purpose == "setMute" ? "The TV rejected mute." : "The TV rejected the volume change." }
                     continue
                 }
                 if purpose == "liveText" {
@@ -500,6 +500,13 @@ enum SecretStore {
         // A dismissed phone editor needs no new TV focus event or form submission.
         if button == .ok, tvKeyboardFocused, keyboardSession == nil {
             openTVKeyboard()
+            return
+        }
+        if let uri = button.audioRequest, !demo {
+            Task {
+                do { try await request(uri, purpose: "volumeStep") }
+                catch { notice = "Volume could not be sent." }
+            }
             return
         }
         sendPointer(.button(button))

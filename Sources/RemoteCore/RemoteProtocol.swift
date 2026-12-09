@@ -43,6 +43,10 @@ public enum RemoteButton: String, CaseIterable {
     case rewind = "REWIND", fastForward = "FASTFORWARD"
     case volumeUp = "VOLUMEUP", volumeDown = "VOLUMEDOWN", mute = "MUTE"
     public var frame: String { "type:button\nname:\(rawValue)\n\n" }
+    /// The TV drops volume keys sent on the pointer socket; volume goes through its audio service.
+    public var audioRequest: String? {
+        switch self { case .volumeUp: return "audio/volumeUp"; case .volumeDown: return "audio/volumeDown"; default: return nil }
+    }
 }
 enum PlaybackAction: String {
     case play, pause

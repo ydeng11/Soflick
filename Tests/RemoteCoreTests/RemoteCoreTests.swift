@@ -10,6 +10,15 @@ final class RemoteCoreTests: XCTestCase {
         XCTAssertNoThrow(try TVEndpoint("192.168.1.2"))
         XCTAssertNoThrow(try TVEndpoint("172.16.0.1"))
     }
+    func testVolumeKeysUseTheTVAudioServiceNotThePointerSocket() {
+        // LG routes volume through ssap://audio on the main connection; pointer-socket
+        // VOLUMEUP/VOLUMEDOWN frames are dropped by the TV, so the buttons did nothing.
+        XCTAssertEqual(RemoteButton.volumeUp.audioRequest, "audio/volumeUp")
+        XCTAssertEqual(RemoteButton.volumeDown.audioRequest, "audio/volumeDown")
+        for button in RemoteButton.allCases where button != .volumeUp && button != .volumeDown {
+            XCTAssertNil(button.audioRequest, "\(button.rawValue) must stay a pointer key")
+        }
+    }
     func testPointerCannotRedirectCredentialsToAnotherDevice() throws {
         let tv = try TVEndpoint("10.0.0.9")
         XCTAssertNoThrow(try tv.pointerURL("wss://10.0.0.9:3001/resources/pointer"))
