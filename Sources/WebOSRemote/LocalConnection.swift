@@ -131,12 +131,8 @@ enum SecretStore {
     @Published private(set) var keyboardStatus = "Open a text field on the TV for automatic typing."
     /// nil until the TV reports it; external speakers may never report a level.
     @Published private(set) var volume: Int?
-    @Published private(set) var maxVolume = 100
     @Published private(set) var muted: Bool?
     /// While the slider is held, TV echoes must not pull the thumb back.
-    var volumeEditing = false
-    private var volumeTarget: Int?
-    private var volumeWorker: Task<Void, Never>?
     var installedApps: [InstalledApp] { appLibrary.apps }
     var favoriteApps: [InstalledApp] { appLibrary.favorites }
     var remoteShortcuts: [InstalledApp] {
@@ -262,7 +258,6 @@ enum SecretStore {
         closeLiveKeyboard()
         tvKeyboardFocused = false
         foregroundAppID = nil; companionFocusedApp = nil
-        volumeWorker?.cancel(); volumeWorker = nil; volumeTarget = nil
         if !demo { volume = nil; muted = nil }
         companionWorker?.cancel(); companionWorker = nil
         companionSession?.invalidateAndCancel(); companionSession = nil; monitoredCompanionLink = ""
@@ -445,8 +440,8 @@ enum SecretStore {
                     notice = rejected ? "The TV did not allow power off. Open Connection, choose Pair again, and approve on the TV." : "TV turning off"
                     continue
                 }
-                if purpose == "setVolume" || purpose == "setMute" {
-                    if rejected { notice = purpose == "setMute" ? "The TV rejected mute." : "The TV rejected the volume change." }
+                if purpose == "setMute" {
+                    if rejected { notice = "The TV rejected mute." }
                     continue
                 }
                 if purpose == "liveText" {
@@ -543,37 +538,13 @@ enum SecretStore {
         // Older firmware reports flat fields; webOS 5+ nests them in volumeStatus.
         let status = payload["volumeStatus"] as? [String: Any] ?? payload
         if let mute = (status["muteStatus"] ?? status["muted"] ?? status["mute"]) as? Bool { muted = mute }
-        if let max = status["maxVolume"] as? Int, max > 0 { maxVolume = max }
-        guard !volumeEditing, volumeWorker == nil else { return }
-        // Receivers and soundbars ignore audio/setVolume; only volume keys reach them over HDMI-CEC.
+        // With a receiver or soundbar the TV's own level is not what the user hears.
         let output = status["soundOutput"] as? String
         if status["adjustVolume"] as? Bool == false || (output.map { !["tv_speaker", "tv_speaker_headphone", "headphone"].contains($0) } ?? false) {
             volume = nil
             return
         }
-        if let level = status["volume"] as? Int { volume = level >= 0 ? min(level, maxVolume) : nil }
-    }
-
-    func setVolume(_ level: Int) {
-        guard ready else { return }
-        let level = max(0, min(maxVolume, level))
-        volume = level
-        if demo { notice = "Demo: Volume \(level)"; return }
-        volumeTarget = level
-        guard volumeWorker == nil else { return }
-        let current = attempt
-        // Coalesce slider drags: at most one request every 120 ms, always ending on the latest level.
-        volumeWorker = Task { [weak self] in
-            var lastSent: Int?
-            while let self, current == self.attempt, let target = self.volumeTarget, target != lastSent {
-                do { try await self.request("audio/setVolume", payload: ["volume": target], purpose: "setVolume") }
-                catch { self.notice = "Volume could not be sent."; break }
-                lastSent = target
-                try? await Task.sleep(nanoseconds: 120_000_000)
-            }
-            guard let self, current == self.attempt else { return }
-            self.volumeWorker = nil
-        }
+        if let level = status["volume"] as? Int { volume = level >= 0 ? level : nil }
     }
 
     func toggleMute() {

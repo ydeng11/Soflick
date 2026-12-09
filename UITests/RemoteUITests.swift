@@ -124,24 +124,27 @@ final class RemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Demo: Cursor moved"].exists, "Pointing across the strip must still move the cursor")
     }
 
-    func testVolumeSliderOneTapMuteAndSinglePlaybackButton() {
+    func testCompactVolumeStepsShareTheAppsRowAndOneTapMute() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo"]
         app.launch()
-        XCTAssertFalse(app.buttons["Volume up"].exists, "A reported TV volume is set with the slider")
-        let slider = app.sliders["volumeSlider"]
-        XCTAssertTrue(slider.isHittable)
-        slider.adjust(toNormalizedSliderPosition: 0.5)
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Demo: Volume'")).firstMatch.exists)
-        let level = app.staticTexts["volumeStatus"].label
-        XCTAssertNotEqual(level, "12", "Dragging the slider must change the demo's starting volume")
-        XCTAssertNotNil(Int(level), "An unmuted TV shows its numeric volume")
+        // A slider only reaches TV speakers; volume keys reach receivers too, so steps are the one control.
+        XCTAssertFalse(app.sliders["volumeSlider"].exists)
+        let up = app.buttons["Volume up"], down = app.buttons["Volume down"], apps = app.buttons["Apps"]
+        XCTAssertTrue(up.isHittable && down.isHittable)
+        XCTAssertEqual(up.frame.midY, apps.frame.midY, accuracy: 4, "Volume must not take a row of its own")
+        XCTAssertLessThan(apps.frame.height, 40, "Sharing the row must not wrap the Apps label")
+        XCTAssertEqual(app.staticTexts["volumeStatus"].label, "12", "A TV that reports its level still shows it")
+        up.tap()
+        XCTAssertTrue(app.staticTexts["Demo: VOLUMEUP"].waitForExistence(timeout: 2))
+        down.tap()
+        XCTAssertTrue(app.staticTexts["Demo: VOLUMEDOWN"].waitForExistence(timeout: 2))
         app.buttons["Mute"].tap()
         XCTAssertTrue(app.staticTexts["Demo: Muted"].exists)
         XCTAssertEqual(app.staticTexts["volumeStatus"].label, "Muted", "The remote must show that the TV is muted")
         app.buttons["Unmute"].tap()
         XCTAssertTrue(app.staticTexts["Demo: Unmuted"].exists)
-        XCTAssertEqual(app.staticTexts["volumeStatus"].label, level, "Unmuting restores the level the slider set")
+        XCTAssertEqual(app.staticTexts["volumeStatus"].label, "12")
         for (label, result) in [("Play/Pause", "Pause"), ("Play/Pause", "Play")] {
             let button = app.buttons[label]
             XCTAssertTrue(button.isHittable)
@@ -167,6 +170,20 @@ final class RemoteUITests: XCTestCase {
         app.buttons["Turn off TV"].tap()
         app.buttons["Turn Off"].tap()
         XCTAssertTrue(app.staticTexts["Demo: TV off"].waitForExistence(timeout: 2))
+    }
+
+    func testPowerWakesASleepingTVWithoutAskingToTurnItOff() {
+        let app = XCUIApplication()
+        let host = "192.168.254.238"
+        app.launchArguments = ["-tvHost", host, "-wakeMAC." + host, "02:00:00:12:34:56", "-tvReconnectPaused", "NO"]
+        app.launch()
+        XCTAssertFalse(app.buttons["Turn off TV"].exists, "A TV that is not connected cannot be turned off")
+        let power = app.buttons["Turn on TV"]
+        XCTAssertTrue(power.isEnabled, "Power must be usable to wake a sleeping TV")
+        power.tap()
+        XCTAssertFalse(app.buttons["Turn Off"].exists, "Waking must not show the turn-off confirmation")
+        let feedback = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Wake requested' OR label BEGINSWITH 'Join the same local network' OR label BEGINSWITH 'Wake request failed'")).firstMatch
+        XCTAssertTrue(feedback.waitForExistence(timeout: 3), "Power must send Wake-on-LAN")
     }
 
     func testStoredMACIsVisibleAndHelpIsShownOnlyOnRequest() {

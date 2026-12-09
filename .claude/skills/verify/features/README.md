@@ -30,7 +30,7 @@ Each file has an H1, one paragraph, then exactly: `Sub-features`, `How to get to
 
 - [Remote keys](./remote-keys.md): Back, OK, Home, TV settings, Rewind, Fast forward, touchpad edge arrows.
 - [Touchpad and scroll strip](./touchpad.md): cursor move, click, page scroll.
-- [Volume, playback and power](./volume-playback-power.md): slider, mute, Play/Pause, power confirmation.
+- [Volume, playback and power](./volume-playback-power.md): volume steps, mute, Play/Pause, power off and wake.
 - [Apps and favorites](./apps-favorites.md): launch from favorites or the Apps sheet, choose and reorder favorites.
 - [TV keyboard](./keyboard.md): compact typing bar, composer, Go.
 - [Inputs](./inputs.md): list and switch external inputs.

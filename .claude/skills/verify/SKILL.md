@@ -58,7 +58,7 @@ $V journey "$RUN" testMediaAndSettingsKeysReachTheTV [moreTestNames...]
 
 It runs `test-without-building` with `-only-testing` against the run's simulator and writes an `.xcresult` plus a log into the evidence folder. Exit code = test result. A new behavior with no matching test needs a new test in `RemoteUITests` (TDD per AGENTS.md), then `down`/`up` to rebuild, because `journey` reuses the run's build.
 
-Stable handles (labels unless noted): `Turn off TV`, `Connection settings`, `Cursor touchpad`, `TV page scroll strip`, `Back`, `OK`, `Home`, `TV settings`, `Keyboard`, `Apps`, `Inputs`, `Rewind`, `Play/Pause`, `Fast forward`, `Mute`/`Unmute`, `Volume up`/`Volume down` (only when the TV reports no volume level), `Edit favorites`; identifiers `notice`, `volumeSlider`, `volumeStatus`, `shortcut-<appId>`, `choose-<appId>`, `launch-<appId>`, `favorite-<appId>`, `input-<inputId>`, `tvKeyboardPanel`, `liveKeyboardStatus`; text fields `Text composer`, `TV IP address`, `TV MAC address`.
+Stable handles (labels unless noted): `Turn off TV`/`Turn on TV`, `Connection settings`, `Cursor touchpad`, `TV page scroll strip`, `Back`, `OK`, `Home`, `TV settings`, `Keyboard`, `Apps`, `Inputs`, `Rewind`, `Play/Pause`, `Fast forward`, `Mute`/`Unmute`, `Volume up`/`Volume down`, `Edit favorites`; identifiers `notice`, `muteButton`, `volumeStatus`, `shortcut-<appId>`, `choose-<appId>`, `launch-<appId>`, `favorite-<appId>`, `input-<inputId>`, `tvKeyboardPanel`, `liveKeyboardStatus`; text fields `Text composer`, `TV IP address`, `TV MAC address`.
 
 Feature recipes live in [features/README.md](features/README.md). If you claim a feature works, cover every entry point its file lists, or name the ones you skipped.
 
@@ -72,7 +72,7 @@ $V shot "$RUN" <name>       # PNG of the simulator screen; prints its path
 
 Proof standards:
 - Use the real user path: taps on the real controls, or XCUITest queries by label. No calling view-model methods, no test-only hooks.
-- Capture the action and its result. Take a screenshot before, do the action, then take a screenshot showing the `Demo: <command>` notice and changed state (slider value, favorite order, open sheet).
+- Capture the action and its result. Take a screenshot before, do the action, then take a screenshot showing the `Demo: <command>` notice and changed state (volume level, favorite order, open sheet).
 - For persistence (favorites order, saved MAC), prove it after `$V launch "$RUN"` relaunches the app, not just in the same session.
 - `--demo` is the only stub, and it sits at the TV boundary. Say so in the report and don't claim the TV received anything.
 - Report the run id, the git HEAD from doctor, the feature file and entry points covered, and the artifact paths.

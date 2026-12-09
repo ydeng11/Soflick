@@ -112,28 +112,18 @@ import XCTest
         XCTAssertEqual(model.volume, 21)
         XCTAssertEqual(model.muted, false)
         model.applyVolumeStatus(["volumeStatus": ["volume": -1, "muteStatus": false]])
-        XCTAssertNil(model.volume, "An external speaker without a level falls back to step buttons")
+        XCTAssertNil(model.volume, "An external speaker without a level shows no level")
     }
-    func testReceiverAudioUsesStepButtonsBecauseTheTVIgnoresAbsoluteVolume() {
+    func testReceiverAudioShowsNoLevelBecauseTheTVDoesNotOwnIt() {
         // With sound sent to an AV receiver over HDMI ARC, the TV still reports a level but
         // ignores audio/setVolume; only the volume keys reach the receiver over HDMI-CEC.
         let model = RemoteModel(demo: true)
         model.applyVolumeStatus(["volumeStatus": ["volume": 15, "muteStatus": false, "soundOutput": "external_arc"]])
-        XCTAssertNil(model.volume, "A receiver must get step buttons, not a slider that does nothing")
+        XCTAssertNil(model.volume, "A receiver's level is not the TV's, so none is shown")
         model.applyVolumeStatus(["volumeStatus": ["volume": 15, "muteStatus": false, "soundOutput": "tv_speaker"]])
-        XCTAssertEqual(model.volume, 15, "TV speakers keep the slider")
+        XCTAssertEqual(model.volume, 15, "TV speakers show their level")
         model.applyVolumeStatus(["volumeStatus": ["volume": 15, "soundOutput": "tv_speaker", "adjustVolume": false]])
-        XCTAssertNil(model.volume, "A TV that says its volume is not adjustable gets step buttons")
-    }
-    func testSliderDragIsNotPulledBackByTVEchoes() {
-        let model = RemoteModel(demo: true)
-        model.volumeEditing = true
-        model.setVolume(40)
-        model.applyVolumeStatus(["volume": 12, "muted": false])
-        XCTAssertEqual(model.volume, 40)
-        model.volumeEditing = false
-        model.applyVolumeStatus(["volume": 40, "muted": true])
-        XCTAssertEqual(model.muted, true)
+        XCTAssertNil(model.volume, "A TV that says its volume is not adjustable shows no level")
     }
     func testOneTapMuteTogglesAndReportsState() {
         let model = RemoteModel(demo: true)

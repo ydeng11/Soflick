@@ -38,9 +38,11 @@ struct RemoteView: View {
                                 .font(.caption).foregroundStyle(model.ready ? accent : .secondary)
                         }
                         Spacer()
-                        Button { powerOffPresented = true } label: { Image(systemName: "power").font(.title3).padding(12).background(.white.opacity(0.08), in: Circle()) }
-                            .accessibilityLabel("Turn off TV")
-                            .disabled(!model.ready)
+                        Button {
+                            if model.ready { powerOffPresented = true } else { model.performRemoteAction {} }
+                        } label: { Image(systemName: "power").font(.title3).padding(12).background(.white.opacity(0.08), in: Circle()) }
+                            .accessibilityLabel(model.ready ? "Turn off TV" : "Turn on TV")
+                            .disabled(!model.remoteControlsEnabled)
                             .confirmationDialog("Turn off the TV?", isPresented: $powerOffPresented, titleVisibility: .visible) {
                                 Button("Turn Off", role: .destructive) { model.turnOff() }
                                 Button("Cancel", role: .cancel) {}
@@ -62,10 +64,12 @@ struct RemoteView: View {
                         control("Keyboard", icon: "keyboard") { model.openTVKeyboard(); keyboardPresented = true }
                     }
                     .disabled(!model.remoteControlsEnabled)
-                    HStack(spacing: 16) {
-                        Button { model.performRemoteAction { sheet = .apps } } label: { Label("Apps", systemImage: "square.grid.2x2") }
-                        Spacer()
-                        Button { model.performRemoteAction { sheet = .inputs } } label: { Label("Inputs", systemImage: "cable.connector") }
+                    HStack(spacing: 8) {
+                        Button { model.performRemoteAction { sheet = .apps } } label: { Label("Apps", systemImage: "square.grid.2x2").fixedSize() }
+                        Spacer(minLength: 0)
+                        volumeControls
+                        Spacer(minLength: 0)
+                        Button { model.performRemoteAction { sheet = .inputs } } label: { Label("Inputs", systemImage: "cable.connector").fixedSize() }
                     }.disabled(!model.remoteControlsEnabled)
                     HStack(spacing: 16) {
                         control("Rewind", icon: "backward.fill") { model.press(.rewind) }
@@ -79,7 +83,6 @@ struct RemoteView: View {
                             }
                         control("Fast forward", icon: "forward.fill") { model.press(.fastForward) }
                     }.disabled(!model.remoteControlsEnabled)
-                    volumeControls.disabled(!model.remoteControlsEnabled)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("FAVORITES").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
@@ -145,26 +148,18 @@ struct RemoteView: View {
             Button { model.performRemoteAction { model.toggleMute() } } label: {
                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .font(.title3.weight(.medium)).foregroundStyle(isMuted ? Color.orange : accent)
-                    .frame(width: 44, height: 54).contentShape(Rectangle())
+                    .frame(width: 40, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(isMuted ? "Unmute" : "Mute")
             .accessibilityValue(model.muted.map { $0 ? "Muted" : "Sound on" } ?? "")
             .accessibilityIdentifier("muteButton")
+            volumeStep("Volume down", icon: "minus", key: .volumeDown)
             if let level = model.volume {
-                Slider(value: Binding(get: { Double(level) }, set: { model.setVolume(Int($0.rounded())) }),
-                       in: 0...Double(max(model.maxVolume, 1)), step: 1,
-                       onEditingChanged: { model.volumeEditing = $0 })
-                    .tint(isMuted ? .gray : accent)
-                    .accessibilityLabel("Volume")
-                    .accessibilityIdentifier("volumeSlider")
                 Text(isMuted ? "Muted" : "\(level)")
                     .font(.caption.monospacedDigit()).foregroundStyle(isMuted ? Color.orange : .secondary)
-                    .frame(minWidth: 40).accessibilityIdentifier("volumeStatus")
-            } else {
-                // The TV has not reported a level (asleep, or audio goes to an external speaker).
-                control("Volume down", icon: "minus") { model.press(.volumeDown) }
-                control("Volume up", icon: "plus") { model.press(.volumeUp) }
+                    .frame(minWidth: 28).accessibilityIdentifier("volumeStatus")
             }
+            volumeStep("Volume up", icon: "plus", key: .volumeUp)
         }
         .padding(.horizontal, 6)
         .background(.white.opacity(0.06), in: Capsule())
@@ -218,6 +213,11 @@ struct RemoteView: View {
             .font(.footnote.weight(.semibold)).foregroundStyle(accent.opacity(0.6))
         }
         .allowsHitTesting(false).accessibilityHidden(true)
+    }
+    private func volumeStep(_ label: String, icon: String, key: RemoteButton) -> some View {
+        Button { model.performRemoteAction { model.press(key) } } label: {
+            Image(systemName: icon).font(.body.weight(.semibold)).frame(width: 36, height: 44).contentShape(Rectangle())
+        }.accessibilityLabel(label)
     }
     private func control(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
         Button { model.performRemoteAction(action) } label: { Image(systemName: icon).font(.title3.weight(.medium)).frame(maxWidth: .infinity).frame(minWidth: 44, minHeight: 54).contentShape(Rectangle()) }.accessibilityLabel(label)
