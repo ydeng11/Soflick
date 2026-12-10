@@ -6,8 +6,6 @@ A native iPhone remote for LG webOS TVs, built with SwiftUI. Soflick connects di
 
 [![Soflick product film: touchpad, volume, apps, inputs, typing in several languages and wake](design/ad/soflick-film-preview.webp)](https://imgur.com/a/KEsEu8y)
 
-Click the preview to watch the full 40-second film with sound on Imgur, or download the [MP4](design/ad/soflick-film.mp4) from this repository. The phone screens are real Soflick screenshots from demo mode; the TV is illustrated. The animated source is [design/ad/index.html](design/ad/index.html).
-
 ## Features
 
 - Slide on the main touchpad to move the TV cursor and tap to click. In the TV browser, swipe up on the right-hand **Scroll** strip to read farther down the page, or swipe down to go back up. Tap the top, bottom, left or right edge of the touchpad for an arrow key, use OK to activate the focused item, or use Back and Home.
