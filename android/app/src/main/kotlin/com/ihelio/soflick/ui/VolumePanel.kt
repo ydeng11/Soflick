@@ -1,5 +1,6 @@
 package com.ihelio.soflick.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -35,7 +36,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -71,7 +72,9 @@ fun VolumePanel(model: RemoteModel) {
     Column(
         Modifier.width(VolumePanelSize.width).height(VolumePanelSize.height(level != null))
             .clip(RoundedCornerShape(24.dp)).background(Palette.VolumePanel)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp)),
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+            // A tap between the controls must not reach the scrim and close the panel.
+            .pointerInput(Unit) { detectTapGestures {} },
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -152,7 +155,7 @@ private fun VolumeSlider(level: Int, set: (Int) -> Unit) {
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         change.consume()
-                        if (change.changedToUp()) break
+                        if (change.changedToUpIgnoreConsumed()) break
                         at(change.position.y)
                     }
                     dragLevel = null

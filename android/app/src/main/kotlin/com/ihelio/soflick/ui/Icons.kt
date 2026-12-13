@@ -3,6 +3,8 @@ package com.ihelio.soflick.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
@@ -40,13 +42,29 @@ object SoflickIcons {
         }
     }
 
-    /** film.stack: a frame of film in front of a second one. */
+    /** tv: a monitor whose screen is tinted, as in the two-tone SF Symbol. */
+    val Tv by lazy {
+        val black = SolidColor(Color.Black)
+        ImageVector.Builder("Tv", 24.dp, 24.dp, 24f, 24f)
+            .path(fill = black, fillAlpha = 0.35f) { moveTo(2.5f, 4.5f); horizontalLineTo(21.5f); verticalLineTo(17f); horizontalLineTo(2.5f); close() }
+            .path(stroke = black, strokeLineWidth = 1.5f, strokeLineJoin = StrokeJoin.Round) { moveTo(2f, 4f); horizontalLineTo(22f); verticalLineTo(17.5f); horizontalLineTo(2f); close() }
+            .path(stroke = black, strokeLineWidth = 1.5f, strokeLineCap = StrokeCap.Round) { moveTo(8f, 20.5f); horizontalLineTo(16f) }
+            .build()
+    }
+
+    /** film.stack: a sprocketed frame of film with two more behind it. */
     val FilmStack by lazy {
-        icon("FilmStack", evenOdd = true) {
-            moveTo(5f, 3f); horizontalLineTo(19f); verticalLineTo(4.8f); horizontalLineTo(5f); close()
-            moveTo(3f, 6.5f); horizontalLineTo(21f); verticalLineTo(21f); horizontalLineTo(3f); close()
-            moveTo(6f, 9.5f); verticalLineTo(18f); horizontalLineTo(18f); verticalLineTo(9.5f); close()
-        }
+        ImageVector.Builder("FilmStack", 24.dp, 24.dp, 24f, 24f)
+            .path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.4f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(6.5f, 2.5f); horizontalLineTo(17.5f)
+                moveTo(5f, 5.2f); horizontalLineTo(19f)
+                moveTo(3f, 8f); horizontalLineTo(21f); verticalLineTo(21.5f); horizontalLineTo(3f); close()
+                moveTo(7f, 8f); verticalLineTo(21.5f)
+                moveTo(17f, 8f); verticalLineTo(21.5f)
+                moveTo(7f, 14.75f); horizontalLineTo(17f)
+                for (y in listOf(11.4f, 14.75f, 18.1f)) { moveTo(3f, y); horizontalLineTo(7f); moveTo(17f, y); horizontalLineTo(21f) }
+            }
+            .build()
     }
 
     /** play.display: a monitor with a play triangle. */

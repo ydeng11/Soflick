@@ -1,5 +1,8 @@
 package com.ihelio.soflick.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,7 +53,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -59,8 +61,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 // Colours are the SwiftUI values from the iOS app; the sheet greys are iOS's dark system colours.
 object Palette {
@@ -74,7 +74,7 @@ object Palette {
     val Red = Color(0xFFFF453A)
     val SheetBackground = Color(0xFF1C1C1E)
     val Cell = Color(0xFF2C2C2E)
-    val Separator = Color(0xFF38383A)
+    val Separator = Color(0xFF444447)
     val Link = Color(0xFF0A84FF)
     val Pill = Color(0xFF3A3A3C)
     val ControlBackdrop = Color.White.copy(alpha = 0.08f)
@@ -132,17 +132,14 @@ fun Modifier.sheetPill(): Modifier = this
     .background(Palette.Pill)
     .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), CircleShape)
 
-/** Every sheet and dialog is its own window, so each tags its root to expose test tags as resource ids. */
+/**
+ * A sheet or dialog drawn over the screen. Not a platform dialog window: those are laid out between the
+ * system bars and leave a strip of the remote showing. Touches stop here and Back closes the topmost layer.
+ */
 @Composable
-fun SoflickDialog(onDismiss: () -> Unit, content: @Composable BoxScope.() -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        SoflickTheme {
-            Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) { content() }
-        }
-    }
+fun Overlay(onDismiss: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    BackHandler(onBack = onDismiss)
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures {} }, content = content)
 }
 
 /** An iOS-style full-height sheet: round buttons in a header, a grouped list below. */
@@ -154,7 +151,7 @@ fun SheetScaffold(
     overlay: @Composable BoxScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    SoflickDialog(onDismiss = onDone) {
+    Overlay(onDismiss = onDone) {
         val entering = remember { MutableTransitionState(false).apply { targetState = true } }
         Box(Modifier.fillMaxSize().background(Palette.Scrim))
         AnimatedVisibility(entering, enter = slideInVertically { it }) {
@@ -209,6 +206,7 @@ fun CellRow(
     position: RowPosition = RowPosition.Only,
     modifier: Modifier = Modifier,
     minHeight: Dp = 52.dp,
+    verticalPadding: Dp = 0.dp,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val last = position == RowPosition.Only || position == RowPosition.Last
@@ -218,9 +216,10 @@ fun CellRow(
             .background(Palette.Cell)
             .heightIn(min = minHeight)
             .drawBehind {
-                if (!last) drawLine(Palette.Separator, Offset(20.dp.toPx(), size.height), Offset(size.width - 20.dp.toPx(), size.height), 1f)
+                val y = size.height - 0.5.dp.toPx()
+                if (!last) drawLine(Palette.Separator, Offset(20.dp.toPx(), y), Offset(size.width - 20.dp.toPx(), y), 1.dp.toPx())
             }
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 20.dp, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -240,14 +239,14 @@ fun SectionFooter(text: String) {
 @Composable
 fun NoteRow(text: String, color: Color = Color.White, modifier: Modifier = Modifier) {
     Column(Modifier.padding(top = 16.dp)) {
-        CellRow(modifier = modifier.padding(vertical = 14.dp), minHeight = 0.dp) { Text(text, style = Type.Footnote, color = color) }
+        CellRow(modifier = modifier, verticalPadding = 14.dp) { Text(text, style = Type.Footnote, color = color) }
     }
 }
 
 /** A bottom action sheet in iOS's style: a titled group of actions and a separate Cancel. */
 @Composable
 fun ActionSheet(title: String, actions: List<SheetAction>, onDismiss: () -> Unit) {
-    SoflickDialog(onDismiss) {
+    Overlay(onDismiss) {
         Box(Modifier.fillMaxSize().background(Palette.Scrim).clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss))
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 8.dp, vertical = 8.dp),

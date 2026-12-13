@@ -1,5 +1,8 @@
 package com.ihelio.soflick
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.SystemBarStyle
+import android.graphics.Color
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,7 +35,8 @@ class RemoteHolder(val model: RemoteModel, private val scope: CoroutineScope) : 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The app is always dark, so the system bars need light icons whatever the phone's theme.
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         // Launch extras let the instrumented tests start the offline demo, as the iOS UI tests do with launch arguments.
         val demo = intent.getBooleanExtra(EXTRA_DEMO, false)
         val soundOutput = intent.getStringExtra(EXTRA_DEMO_SOUND_OUTPUT)
@@ -40,6 +44,8 @@ class MainActivity : ComponentActivity() {
             initializer {
                 val settings = PrefsSettings(applicationContext.getSharedPreferences(if (demo) "soflick-demo" else "soflick", Context.MODE_PRIVATE))
                 if (demo && soundOutput != null) settings.putString("demoSoundOutput", soundOutput)
+                // Not Main.immediate: the model assigns each Job to a field that the Job clears when it ends,
+                // so a coroutine must never finish before launch() returns.
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
                 RemoteHolder(
                     RemoteModel(
@@ -56,7 +62,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val holder: RemoteHolder = viewModel(factory = factory)
-            androidx.compose.runtime.DisposableEffect(holder) {
+            DisposableEffect(holder) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_RESUME -> holder.model.didBecomeActive()

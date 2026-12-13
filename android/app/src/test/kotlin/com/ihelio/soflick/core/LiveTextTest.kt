@@ -45,24 +45,29 @@ class LiveTextTest {
 }
 
 class ImeTest {
+    private val english = listOf("en-US")
+
     @Test fun aLatinWordBeingComposedStreamsToTheTv() {
         // Gboard marks every word it is still autocorrecting; holding those back would leave the TV a word behind.
-        assertFalse(Ime.isPreEdit(true, "en-US"))
-        assertFalse(Ime.isPreEdit(true, "ko-KR"))
-        assertFalse(Ime.isPreEdit(false, "en-US"))
+        assertFalse(Ime.isPreEdit(true, "en-US", english))
+        assertFalse(Ime.isPreEdit(true, "ko-KR", english))
+        assertFalse("The keyboard's own language beats the phone's", Ime.isPreEdit(true, "en-US", listOf("zh-CN")))
+        assertFalse(Ime.isPreEdit(false, "en-US", english))
     }
 
     @Test fun pinyinKanaAndCantoneseStayOnThePhoneUntilCommitted() {
         for (tag in listOf("zh-CN", "zh_TW", "ZH-Hans", "yue-HK", "ja-JP", "ja")) {
-            assertTrue(tag, Ime.isPreEdit(true, tag))
-            assertFalse("A committed $tag string is just text", Ime.isPreEdit(false, tag))
+            assertTrue(tag, Ime.isPreEdit(true, tag, english))
+            assertFalse("A committed $tag string is just text", Ime.isPreEdit(false, tag, english))
         }
     }
 
-    @Test fun anUnknownKeyboardLanguageIsTreatedAsPreEditSoHalfASyllableNeverLeaks() {
-        assertTrue(Ime.isPreEdit(true, null))
-        assertTrue(Ime.isPreEdit(true, ""))
-        assertTrue(Ime.isPreEdit(true, "  "))
+    @Test fun aKeyboardThatReportsNoLanguageFollowsThePhones() {
+        // Gboard reports none until the user adds a second language, so this is the usual case.
+        for (unknown in listOf(null, "", "  ")) {
+            assertFalse(Ime.isPreEdit(true, unknown, english))
+            assertTrue("It may be typing Pinyin", Ime.isPreEdit(true, unknown, listOf("en-US", "zh-Hans-CN")))
+        }
     }
 
     @Test fun goIsRefusedOnlyForAKnownPreEditLanguage() {

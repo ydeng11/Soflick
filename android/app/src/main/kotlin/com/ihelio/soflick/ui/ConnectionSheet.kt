@@ -49,18 +49,18 @@ fun ConnectionSheet(model: RemoteModel, onDone: () -> Unit) {
         CellRow(RowPosition.First, minHeight = 52.dp) {
             Field(model.host, { model.host = it }, "TV IP address", enabled = !hostLocked, keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, autoCorrectEnabled = false), tag = "hostField")
         }
-        CellRow(RowPosition.Middle, Modifier.padding(vertical = 14.dp), minHeight = 0.dp) { Text(model.status, style = Type.Footnote) }
+        CellRow(RowPosition.Middle, verticalPadding = 14.dp) { Text(model.status, style = Type.Footnote) }
         val actionPosition = if (model.ready) RowPosition.Middle else RowPosition.Last
         if (hostLocked) LinkRow("Disconnect", actionPosition, onClick = model::disconnect) else LinkRow("Connect to TV", actionPosition, onClick = model::connect)
         if (model.ready) LinkRow("Pair again for input access", RowPosition.Last, onClick = model::pairAgain)
 
         model.certificate?.let { certificate ->
             SectionHeader("TV certificate changed")
-            CellRow(RowPosition.First, Modifier.padding(vertical = 14.dp), minHeight = 0.dp) {
+            CellRow(RowPosition.First, verticalPadding = 14.dp) {
                 Text("This certificate differs from the one used for this TV connection. Verify the TV address on your trusted home Wi-Fi before approving it. Then approve pairing on the TV. The new certificate is saved only after pairing succeeds.")
             }
-            CellRow(RowPosition.Middle, Modifier.padding(vertical = 14.dp), minHeight = 0.dp) { Text(model.host, style = Type.Headline) }
-            CellRow(RowPosition.Middle, Modifier.padding(vertical = 14.dp), minHeight = 0.dp) {
+            CellRow(RowPosition.Middle, verticalPadding = 14.dp) { Text(model.host, style = Type.Headline) }
+            CellRow(RowPosition.Middle, verticalPadding = 14.dp) {
                 Text(certificate, style = Type.Caption2.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.testTag("certificateDigest"))
             }
             LinkRow("Approve certificate and pair again", RowPosition.Last, onClick = model::approveCertificate)
@@ -82,14 +82,14 @@ fun ConnectionSheet(model: RemoteModel, onDone: () -> Unit) {
                 below += { LinkRow("Use automatic detection", it, onClick = model::useDiscoveredWakeAddresses) }
             } else if (model.discoveredWakeMACs.size > 1) {
                 below += { position ->
-                    CellRow(position, Modifier.padding(vertical = 14.dp), minHeight = 0.dp) {
+                    CellRow(position, verticalPadding = 14.dp) {
                         Text("Also detected: " + model.discoveredWakeMACs.drop(1).joinToString(", "), style = Type.Footnote)
                     }
                 }
             }
             if (invalid) {
                 below += { position ->
-                    CellRow(position, Modifier.padding(vertical = 14.dp), minHeight = 0.dp) {
+                    CellRow(position, verticalPadding = 14.dp) {
                         Text("Enter the six pairs from the TV’s MAC address, such as 02:11:22:33:44:55.", style = Type.Footnote)
                     }
                 }
@@ -136,7 +136,7 @@ private fun Field(
 /** The explanation stays out of the way until asked for, in a small card over the sheet. */
 @Composable
 private fun MacHelp(onClose: () -> Unit) {
-    SoflickDialog(onClose) {
+    Overlay(onClose) {
         Box(Modifier.matchParentSize().background(Palette.Scrim).plainButton(onClick = onClose))
         Column(
             Modifier.align(Alignment.Center).widthIn(max = 320.dp).padding(24.dp).clip(RoundedCornerShape(20.dp)).background(Palette.Cell).padding(20.dp),

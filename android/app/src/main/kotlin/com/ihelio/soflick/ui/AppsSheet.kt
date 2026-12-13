@@ -97,7 +97,7 @@ fun AppsSheet(model: RemoteModel, editingFavorites: Boolean, onDone: () -> Unit)
         }
         model.appsError?.let { error ->
             Column(Modifier.padding(top = 16.dp)) {
-                CellRow(RowPosition.First, Modifier.padding(vertical = 14.dp), minHeight = 0.dp) { Text(error, style = Type.Footnote) }
+                CellRow(RowPosition.First, verticalPadding = 14.dp) { Text(error, style = Type.Footnote) }
                 CellRow(RowPosition.Last) {
                     Text("Retry", color = Palette.Link, modifier = Modifier.fillMaxWidth().plainButton(enabled = canUseAppList, onClick = refresh).padding(vertical = 14.dp))
                 }
@@ -119,7 +119,7 @@ fun AppsSheet(model: RemoteModel, editingFavorites: Boolean, onDone: () -> Unit)
         matches.forEachIndexed { index, app ->
             AppRow(model, app, editingFavorites, canUseAppList, positionOf(index, matches.size), onDone)
         }
-        if (model.demo) Text("Sample apps for offline UI testing.", style = Type.Footnote, color = Palette.Secondary, modifier = Modifier.padding(top = 24.dp, start = 20.dp))
+        if (model.demo) NoteRow("Sample apps for offline UI testing.", color = Palette.Secondary)
         // Room to scroll the last row clear of the search pill.
         Spacer(Modifier.height(112.dp))
     }

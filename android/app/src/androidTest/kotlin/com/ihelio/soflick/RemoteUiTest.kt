@@ -160,6 +160,17 @@ class RemoteUiTest {
         notice("Demo: Pause")
     }
 
+    @Test fun everyTouchOnTheVolumeSliderSetsALevel() {
+        val model = launch()
+        tap("Volume")
+        val slider = rule.onNodeWithTag("volumeSlider")
+        for (level in listOf(80, 30, 60)) {
+            slider.performTouchInput { down(Offset(centerX, height * (1 - level / 100f))); up() }
+            rule.waitForIdle()
+            assertEquals("A finished drag must not swallow the next touch", level, model.volume)
+        }
+    }
+
     @Test fun receiverPanelOffersHoldableStepsNotASlider() {
         val settings = InMemorySettings().apply { putString("demoSoundOutput", "external_arc") }
         launch(settings = settings)
@@ -171,7 +182,11 @@ class RemoteUiTest {
         assertEquals("One tap sends one step", 39, level())
         rule.onNodeWithContentDescription("Volume down").performClick()
         assertEquals(38, level())
-        rule.onNodeWithContentDescription("Volume up").performTouchInput { down(center); advanceEventTime(1_200L); up() }
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription("Volume up").performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(1_200)
+        rule.onNodeWithContentDescription("Volume up").performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
         val held = level()
         assertTrue("Holding + keeps raising the volume, got $held", held >= 40)
         tap("Mute")
@@ -193,7 +208,6 @@ class RemoteUiTest {
         val settings = InMemorySettings()
         launch(settings = settings)
         tap("Edit favorites")
-        rule.onNodeWithText("Apps").assertExists()
         rule.onNodeWithTag("choose-netflix").assertExists().performClick()
         rule.onNodeWithTag("favorite-netflix").assertExists()
         rule.onNodeWithTag("reorder-netflix").performTouchInput { swipe(center, Offset(center.x, center.y - 400f), 400) }
@@ -203,10 +217,12 @@ class RemoteUiTest {
             "Netflix moved ahead of BiliTV",
             rule.onNodeWithTag("shortcut-netflix").getBoundsInRoot().left < rule.onNodeWithTag("shortcut-com.biliwebos.app").getBoundsInRoot().left,
         )
+        val order = settings.getStringList("favoriteApps.demo")
+        assertEquals("The order survives a relaunch", order, model(demo = true, settings = settings).favoriteApps.map { it.id })
     }
 
     @Test fun disconnectedControlsAndSetupAreHonest() {
-        val settings = InMemorySettings().apply { putString("tvReconnectPaused", "true") }
+        val settings = InMemorySettings().apply { putBool("tvReconnectPaused", true) }
         launch(demo = false, settings = settings)
         rule.onAllNodesWithText("Not connected").onFirst().assertExists()
         for (label in listOf("Volume", "Play/Pause", "Cursor touchpad")) rule.onNodeWithContentDescription(label).assertIsNotEnabled()
@@ -219,7 +235,8 @@ class RemoteUiTest {
     @Test fun configuredSleepingTVOffersRemoteControlsAndPowerWakesIt() {
         val host = "192.168.254.237"
         val settings = InMemorySettings().apply { putString("tvHost", host); putString("wakeMAC.$host", "02:00:00:12:34:56") }
-        launch(demo = false, settings = settings)
+        val model = launch(demo = false, settings = settings)
+        rule.runOnIdle { model.didBecomeActive() }
         for (label in listOf("Rewind", "Fast forward", "TV settings", "Home", "Back", "Keyboard", "Apps", "Inputs", "Cursor touchpad", "Volume", "Play/Pause")) {
             rule.onNodeWithContentDescription(label).assertIsEnabled()
         }
@@ -234,7 +251,7 @@ class RemoteUiTest {
         val host = "192.168.254.231"
         val mac = "02:00:00:12:34:56"
         val settings = InMemorySettings().apply {
-            putString("tvHost", host); putString("discoveredWakeMACs.$host", "[\"$mac\"]"); putString("tvReconnectPaused", "true")
+            putString("tvHost", host); putString("discoveredWakeMACs.$host", "[\"$mac\"]"); putBool("tvReconnectPaused", true)
         }
         launch(demo = false, settings = settings)
         tap("Connection settings")
@@ -243,7 +260,7 @@ class RemoteUiTest {
         rule.onNodeWithText("TV On With Mobile", substring = true).assertDoesNotExist()
         tap("About TV MAC address")
         rule.onNodeWithText("TV On With Mobile", substring = true).assertExists()
-        tap("Close help")
+        rule.onNodeWithText("Close help").performClick()
         rule.onNodeWithText("TV On With Mobile", substring = true).assertDoesNotExist()
         rule.onNodeWithTag("macField").assertTextContains(mac)
     }

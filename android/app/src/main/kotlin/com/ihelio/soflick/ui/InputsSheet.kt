@@ -51,7 +51,7 @@ fun InputsSheet(model: RemoteModel, onDone: () -> Unit) {
                     Icon(SoflickIcons.Cable, null, tint = Palette.Link, modifier = Modifier.size(22.dp))
                 }
                 Text(input.title, color = Palette.Link, modifier = Modifier.weight(1f).padding(start = 10.dp))
-                Text(if (input.connected) "Connected" else "Not connected", style = Type.Caption, color = Palette.Link.copy(alpha = 0.7f))
+                Text(if (input.connected) "Connected" else "Not connected", style = Type.Caption, color = Palette.Link.copy(alpha = 0.55f))
             }
         }
     }

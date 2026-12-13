@@ -1,5 +1,6 @@
 package com.ihelio.soflick.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,7 +48,6 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -119,17 +119,19 @@ private fun RemoteScreen(model: RemoteModel) {
         if (sessionId == null) keyboardPresented = false else presentAutomaticKeyboard()
     }
 
-    // Back unwinds the topmost layer before leaving the app; sheets and dialogs are windows that handle it themselves.
+    // Back unwinds the topmost layer before leaving the app; sheets and dialogs register their own handler.
     BackHandler(enabled = keyboardPresented && sheet == null) { model.closeLiveKeyboard(); keyboardPresented = false }
-    BackHandler(enabled = volumePanelPresented) { volumePanelPresented = false }
+    BackHandler(enabled = volumePanelPresented && model.ready) { volumePanelPresented = false }
 
     val remoteNotice = model.wakeNotice.ifEmpty { model.notice }
     val controlsEnabled = model.remoteControlsEnabled
 
+    val covered = keyboardPresented || sheet != null || powerOffPresented || model.choosePlayback
+
     Box(Modifier.fillMaxSize().background(Palette.Background).onSizeChanged { rootSize = it }.semantics { testTagsAsResourceId = true }) {
         Column(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                .then(if (keyboardPresented) Modifier.clearAndSetSemantics {} else Modifier)
+                .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
                 .verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -144,9 +146,9 @@ private fun RemoteScreen(model: RemoteModel) {
                     Modifier.weight(1f).heightIn(min = 54.dp).plainButton(controlsEnabled) { model.performRemoteAction { model.press(RemoteButton.Ok) } },
                     contentAlignment = Alignment.Center,
                 ) { Text("OK", style = Type.Headline, color = Palette.Accent) }
-                Control("Home", Icons.Filled.Home, controlsEnabled) { model.performRemoteAction { model.press(RemoteButton.Home) } }
-                Control("TV settings", Icons.Outlined.Settings, controlsEnabled) { model.performRemoteAction { model.press(RemoteButton.Settings) } }
-                Control("Keyboard", Icons.Outlined.Keyboard, controlsEnabled) {
+                Control("Home", Icons.Filled.Home, controlsEnabled, 28.dp) { model.performRemoteAction { model.press(RemoteButton.Home) } }
+                Control("TV settings", Icons.Outlined.Settings, controlsEnabled, 26.dp) { model.performRemoteAction { model.press(RemoteButton.Settings) } }
+                Control("Keyboard", Icons.Outlined.Keyboard, controlsEnabled, 30.dp) {
                     model.performRemoteAction { model.openTVKeyboard(); keyboardPresented = true }
                 }
             }
@@ -157,7 +159,7 @@ private fun RemoteScreen(model: RemoteModel) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Control("Rewind", Icons.Filled.FastRewind, controlsEnabled) { model.performRemoteAction { model.press(RemoteButton.Rewind) } }
-                Control("Play/Pause", SoflickIcons.PlayPause, controlsEnabled && !model.playbackBusy) { model.performRemoteAction { model.togglePlayback() } }
+                Control("Play/Pause", SoflickIcons.PlayPause, controlsEnabled && !model.playbackBusy, 30.dp) { model.performRemoteAction { model.togglePlayback() } }
                 Control("Fast forward", Icons.Filled.FastForward, controlsEnabled) { model.performRemoteAction { model.press(RemoteButton.FastForward) } }
                 VolumeButton(model, controlsEnabled, Modifier.weight(1f).onGloballyPositioned { volumeBounds = it.boundsInRoot() }) {
                     model.performRemoteAction { volumePanelPresented = true }
@@ -210,24 +212,24 @@ private fun RemoteScreen(model: RemoteModel) {
         } else if (volumePanelSpot != null) {
             LaunchedEffect(Unit) { volumePanelSpot = null }
         }
-    }
 
-    when (sheet) {
-        Sheet.Connection -> ConnectionSheet(model, onDone = ::closeSheet)
-        Sheet.Favorites -> AppsSheet(model, editingFavorites = true, onDone = ::closeSheet)
-        Sheet.Apps -> AppsSheet(model, editingFavorites = false, onDone = ::closeSheet)
-        Sheet.Inputs -> InputsSheet(model, onDone = ::closeSheet)
-        null -> {}
-    }
-    if (powerOffPresented) {
-        ActionSheet("Turn off the TV?", listOf(SheetAction("Turn Off", destructive = true) { model.turnOff() }), onDismiss = { powerOffPresented = false })
-    }
-    if (model.choosePlayback) {
-        ActionSheet(
-            "The TV app did not report its playback state.",
-            listOf(SheetAction("Play") { model.setPlayback(PlaybackAction.Play) }, SheetAction("Pause") { model.setPlayback(PlaybackAction.Pause) }),
-            onDismiss = model::dismissPlaybackChoice,
-        )
+        when (sheet) {
+            Sheet.Connection -> ConnectionSheet(model, onDone = ::closeSheet)
+            Sheet.Favorites -> AppsSheet(model, editingFavorites = true, onDone = ::closeSheet)
+            Sheet.Apps -> AppsSheet(model, editingFavorites = false, onDone = ::closeSheet)
+            Sheet.Inputs -> InputsSheet(model, onDone = ::closeSheet)
+            null -> {}
+        }
+        if (powerOffPresented) {
+            ActionSheet("Turn off the TV?", listOf(SheetAction("Turn Off", destructive = true) { model.turnOff() }), onDismiss = { powerOffPresented = false })
+        }
+        if (model.choosePlayback) {
+            ActionSheet(
+                "The TV app did not report its playback state.",
+                listOf(SheetAction("Play") { model.setPlayback(PlaybackAction.Play) }, SheetAction("Pause") { model.setPlayback(PlaybackAction.Pause) }),
+                onDismiss = model::dismissPlaybackChoice,
+            )
+        }
     }
 }
 
@@ -238,23 +240,23 @@ private fun Header(model: RemoteModel, controlsEnabled: Boolean, onPower: () -> 
             Text("Soflick", style = Type.LargeTitle)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val tint = if (model.ready) Palette.Accent else Palette.Secondary
-                Icon(if (model.ready) Icons.Filled.Circle else Icons.Outlined.Circle, null, tint = tint, modifier = Modifier.size(10.dp))
+                Icon(if (model.ready) Icons.Filled.Circle else Icons.Outlined.Circle, null, tint = tint, modifier = Modifier.size(14.dp))
                 Text(model.status, style = Type.Caption, color = tint)
             }
         }
         HeaderButton(
-            if (model.ready) "Turn off TV" else "Turn on TV", Icons.Filled.PowerSettingsNew, controlsEnabled,
+            size = 47.dp, label = if (model.ready) "Turn off TV" else "Turn on TV", icon = Icons.Filled.PowerSettingsNew, enabled = controlsEnabled,
         ) { if (model.ready) onPower() else model.performRemoteAction {} }
-        HeaderButton("Connection settings", Icons.Outlined.Tune, true, onSettings)
+        HeaderButton(44.dp, "Connection settings", Icons.Outlined.Tune, true, onSettings)
     }
 }
 
 @Composable
-private fun HeaderButton(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+private fun HeaderButton(size: Dp, label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Palette.ControlBackdrop).plainButton(enabled, label, onClick = onClick),
+        Modifier.size(size).clip(CircleShape).background(Palette.ControlBackdrop).plainButton(enabled, label, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, modifier = Modifier.size(22.dp)) }
+    ) { Icon(icon, null, modifier = Modifier.size(26.dp)) }
 }
 
 @Composable
@@ -301,17 +303,17 @@ private fun EdgeArrows() {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Control(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.Control(label: String, icon: ImageVector, enabled: Boolean, iconSize: Dp = 34.dp, onClick: () -> Unit) {
     Box(
         Modifier.weight(1f).sizeIn(minWidth = 44.dp, minHeight = 54.dp).plainButton(enabled, label, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, modifier = Modifier.size(26.dp)) }
+    ) { Icon(icon, null, modifier = Modifier.size(iconSize)) }
 }
 
 @Composable
 private fun LabelButton(text: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.heightIn(min = 44.dp).plainButton(enabled, text, onClick = onClick),
+        Modifier.plainButton(enabled, text, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(icon, null, modifier = Modifier.size(22.dp))
@@ -329,7 +331,7 @@ private fun VolumeButton(model: RemoteModel, enabled: Boolean, modifier: Modifie
             .plainButton(enabled, "Volume", if (muted) "Muted" else level?.toString() ?: "Receiver", onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
     ) {
-        Icon(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, null, tint = tint, modifier = Modifier.size(26.dp))
+        Icon(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, null, tint = tint, modifier = Modifier.size(29.dp))
         if (level != null && !muted) Text("$level", style = Type.Caption.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), color = tint)
     }
 }
@@ -361,7 +363,7 @@ private fun Favorites(model: RemoteModel, controlsEnabled: Boolean, onEdit: () -
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(Modifier.size(width = 54.dp, height = 50.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)), contentAlignment = Alignment.Center) {
-                        Icon(appIcon(app.id), null, tint = Palette.Accent, modifier = Modifier.size(24.dp))
+                        Icon(appIcon(app.id), null, tint = Palette.Accent, modifier = Modifier.size(29.dp))
                     }
                     Text(app.title, style = Type.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -372,7 +374,7 @@ private fun Favorites(model: RemoteModel, controlsEnabled: Boolean, onEdit: () -
 
 private fun appIcon(id: String): ImageVector = when (TvApp.byId(id)) {
     TvApp.YouTube -> Icons.Filled.SmartDisplay
-    TvApp.BiliTV -> Icons.Outlined.Tv
+    TvApp.BiliTV -> SoflickIcons.Tv
     TvApp.Wren -> Icons.Outlined.Language
     TvApp.Nuvio -> SoflickIcons.FilmStack
     TvApp.Jellyfin -> SoflickIcons.PlayDisplay

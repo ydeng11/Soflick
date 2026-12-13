@@ -1,5 +1,6 @@
 package com.ihelio.soflick.ui
 
+import android.os.LocaleList
 import android.content.Context
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.background
@@ -123,7 +124,7 @@ private fun Composer(sessionId: String?, draft: String, enabled: Boolean, onChan
                 value = field,
                 onValueChange = { next ->
                     field = next
-                    val marked = Ime.isPreEdit(next.composition != null, languageTag())
+                    val marked = Ime.isPreEdit(next.composition != null, languageTag(), LocaleList.getDefault().toLanguageTags().split(','))
                     onChange(if (marked) "" else next.text, marked)
                 },
                 enabled = enabled,
