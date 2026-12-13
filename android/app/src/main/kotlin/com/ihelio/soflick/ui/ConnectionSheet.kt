@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -61,7 +62,7 @@ fun ConnectionSheet(model: RemoteModel, onDone: () -> Unit) {
             }
             CellRow(RowPosition.Middle, verticalPadding = 14.dp) { Text(model.host, style = Type.Headline) }
             CellRow(RowPosition.Middle, verticalPadding = 14.dp) {
-                Text(certificate, style = Type.Caption2.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.testTag("certificateDigest"))
+                SelectionContainer { Text(certificate, style = Type.Caption2.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.testTag("certificateDigest")) }
             }
             LinkRow("Approve certificate and pair again", RowPosition.Last, onClick = model::approveCertificate)
         }

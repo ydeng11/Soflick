@@ -66,7 +66,7 @@ class KeystoreSecretStore(context: Context) : SecretStore {
     }
 }
 
-/** Backs the tests, which need a model without a device. */
+/** Backs demo mode and the tests, which must leave nothing on the phone. */
 class InMemorySecretStore : SecretStore {
     val values = HashMap<String, String>()
     override fun read(account: String) = values[account]

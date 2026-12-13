@@ -195,9 +195,12 @@ class ConnectionTest {
     @Test fun approvingTheCertificatePairsAgainAndSavesTheNewPinOnlyAfterPairing() = runTest {
         val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST) })
         rig.secrets.values["certificate:$HOST"] = "11:22"
+        rig.transport.pairsAutomatically = false
         rig.model.didBecomeActive(); runCurrent()
         rig.model.approveCertificate(); runCurrent()
-        assertTrue(rig.model.ready)
+        assertEquals("Approving alone must not replace the pin", "11:22", rig.secrets.values["certificate:$HOST"])
+        rig.transport.control.push("""{"id":"register_0","type":"registered","payload":{"client-key":"k"}}""")
+        runCurrent()
         assertNull(rig.model.certificate)
         assertEquals("AA:BB:CC", rig.secrets.values["certificate:$HOST"])
     }

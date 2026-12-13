@@ -1,5 +1,8 @@
 package com.ihelio.soflick
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -8,6 +11,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.cancel
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.getBoundsInRoot
@@ -24,6 +28,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.up
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ihelio.soflick.tv.InMemorySecretStore
 import com.ihelio.soflick.tv.InMemorySettings
@@ -128,13 +133,24 @@ class RemoteUiTest {
         notice("Demo: Cursor moved")
     }
 
-    @Test fun scrollStripScrollsTheTVPageNotThePhone() {
+    @Test fun aTouchTheSystemTakesAwayDoesNotClickTheTV() {
         launch()
+        rule.onNodeWithContentDescription("Cursor touchpad").performTouchInput { down(center); cancel() }
+        rule.onNodeWithText("Demo: Cursor click").assertDoesNotExist()
+    }
+
+    @Test fun scrollStripScrollsTheTVPageNotThePhone() {
+        val model = model(demo = true)
+        // Too short for the remote, so the phone's own page could scroll if the strip let it.
+        rule.setContent { Box(Modifier.height(420.dp)) { SoflickApp(model) } }
         val strip = rule.onNodeWithContentDescription("TV page scroll strip")
         strip.performTouchInput { swipe(center, Offset(center.x, center.y - 120f), 200) }
         notice("Demo: Scroll down")
+        val place = strip.getBoundsInRoot()
+        strip.performTouchInput { swipe(center, Offset(center.x, center.y - 120f), 200) }
         strip.performTouchInput { click(center) }
         notice("Demo: Scroll down")
+        assertEquals("The phone's page stays put", place, strip.getBoundsInRoot())
         strip.performTouchInput { swipe(center, Offset(center.x, center.y + 160f), 200) }
         notice("Demo: Scroll up")
     }
@@ -206,19 +222,19 @@ class RemoteUiTest {
 
     @Test fun favoriteSelectionReorderingAndRelaunchPersistence() {
         val settings = InMemorySettings()
-        launch(settings = settings)
+        val model = launch(settings = settings)
         tap("Edit favorites")
+        val before = model.favoriteApps.map { it.id }
         rule.onNodeWithTag("choose-netflix").assertExists().performClick()
         rule.onNodeWithTag("favorite-netflix").assertExists()
-        rule.onNodeWithTag("reorder-netflix").performTouchInput { swipe(center, Offset(center.x, center.y - 400f), 400) }
+        val distance = with(rule.density) { (before.size * 52).dp.toPx() }
+        rule.onNodeWithTag("reorder-netflix").performTouchInput { swipe(center, Offset(center.x, center.y - distance - viewConfiguration.touchSlop), 400) }
+        rule.waitForIdle()
+        val dragged = listOf("netflix") + before
+        assertEquals("Dragging the last favorite to the top saves that order", dragged, settings.getStringList("favoriteApps.demo"))
         rule.onNodeWithText("Done").performClick()
         rule.onNodeWithTag("shortcut-netflix").assertExists()
-        assertTrue(
-            "Netflix moved ahead of BiliTV",
-            rule.onNodeWithTag("shortcut-netflix").getBoundsInRoot().left < rule.onNodeWithTag("shortcut-com.biliwebos.app").getBoundsInRoot().left,
-        )
-        val order = settings.getStringList("favoriteApps.demo")
-        assertEquals("The order survives a relaunch", order, model(demo = true, settings = settings).favoriteApps.map { it.id })
+        assertEquals("The order survives a relaunch", dragged, model(demo = true, settings = settings).favoriteApps.map { it.id })
     }
 
     @Test fun disconnectedControlsAndSetupAreHonest() {

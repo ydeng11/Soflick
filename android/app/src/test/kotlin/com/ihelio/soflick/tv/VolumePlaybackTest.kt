@@ -97,9 +97,12 @@ class VolumeModelTest {
     @Test fun muteRollsBackWhenTheTvConnectionCannotCarryIt() = runTest {
         val rig = connected()
         rig.model.applyVolumeStatus(JSONObject("""{"volumeStatus":{"volume":10,"muteStatus":false}}"""))
-        rig.transport.control.close()
-        rig.model.toggleMute(); runCurrent()
-        assertFalse("The UI must not claim a mute the TV never got", rig.model.muted == true)
+        rig.transport.control.closed = true
+        rig.model.toggleMute()
+        assertEquals("The button answers at once", true, rig.model.muted)
+        runCurrent()
+        assertEquals("The UI must not claim a mute the TV never got", false, rig.model.muted)
+        assertEquals("Mute could not be sent.", rig.model.notice)
     }
 
     @Test fun aTvThatRejectsTheVolumeChangeSaysSo() = runTest {

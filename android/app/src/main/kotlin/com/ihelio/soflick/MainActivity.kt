@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ihelio.soflick.tv.InMemorySecretStore
 import com.ihelio.soflick.tv.KeystoreSecretStore
+import com.ihelio.soflick.tv.LocalNetwork
 import com.ihelio.soflick.tv.OkHttpTransport
 import com.ihelio.soflick.tv.PrefsSettings
 import com.ihelio.soflick.tv.RemoteModel
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
             initializer {
                 val settings = PrefsSettings(applicationContext.getSharedPreferences(if (demo) "soflick-demo" else "soflick", Context.MODE_PRIVATE))
                 if (demo && soundOutput != null) settings.putString("demoSoundOutput", soundOutput)
+                val lan = LocalNetwork(applicationContext)
                 // Not Main.immediate: the model assigns each Job to a field that the Job clears when it ends,
                 // so a coroutine must never finish before launch() returns.
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -52,8 +54,8 @@ class MainActivity : ComponentActivity() {
                         demo = demo,
                         settings = settings,
                         secrets = if (demo) InMemorySecretStore() else KeystoreSecretStore(applicationContext),
-                        transport = OkHttpTransport(),
-                        sendWake = { endpoint, packet -> WakeOnLan.send(endpoint, packet) },
+                        transport = OkHttpTransport(lan::reaching),
+                        sendWake = { endpoint, packet -> WakeOnLan.send(endpoint, packet, lan.reaching(endpoint.host)) },
                         scope = scope,
                     ),
                     scope,

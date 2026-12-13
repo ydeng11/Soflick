@@ -1,5 +1,6 @@
 package com.ihelio.soflick.tv
 
+import android.net.Network
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -26,7 +27,8 @@ fun interface TvTransport {
     suspend fun connect(url: String, trust: TvTrust): TvSocket
 }
 
-class OkHttpTransport : TvTransport {
+/** [route] picks the network for a TV address; null leaves the choice to Android. */
+class OkHttpTransport(private val route: (String) -> Network? = { null }) : TvTransport {
     // No timeouts: the model's own 40 s attempt timeout decides, as on iOS, and a TV in standby may answer slowly.
     private val base = OkHttpClient.Builder()
         .connectTimeout(0, TimeUnit.MILLISECONDS)
@@ -43,6 +45,7 @@ class OkHttpTransport : TvTransport {
         val client = base.newBuilder()
             .sslSocketFactory(tls.socketFactory, trust)
             .hostnameVerifier { host, _ -> host == trust.host }
+            .apply { route(trust.host)?.let { socketFactory(it.socketFactory) } }
             .build()
         val socket = OkHttpSocket()
         val webSocket = client.newWebSocket(Request.Builder().url(url).build(), socket.listener)
@@ -70,7 +73,7 @@ private class OkHttpSocket : TvSocket {
         override fun onMessage(webSocket: WebSocket, text: String) { frames.trySend(text) }
         override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) { frames.trySend(bytes.utf8()) }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-            webSocket.close(code, null)
+            webSocket.close(1000, null)
             end(IOException("The TV closed the connection."))
         }
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { end(IOException("The TV closed the connection.")) }

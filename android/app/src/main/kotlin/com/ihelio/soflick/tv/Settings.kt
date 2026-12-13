@@ -24,7 +24,7 @@ class PrefsSettings(private val prefs: SharedPreferences) : Settings {
     override fun remove(key: String) = prefs.edit().remove(key).apply()
 }
 
-/** Backs the tests, which need a model without a device. */
+/** Backs the tests, which must leave nothing on the phone. */
 class InMemorySettings : Settings {
     private val values = HashMap<String, Any>()
     override fun getString(key: String) = values[key] as? String

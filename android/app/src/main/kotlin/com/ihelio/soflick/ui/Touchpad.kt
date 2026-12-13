@@ -80,7 +80,8 @@ private suspend fun PointerInputScope.trackFinger(
         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
         if (change.changedToUpIgnoreConsumed()) {
             // Within touch slop it was a tap; a finger that travelled is a drag, which never clicks.
-            if (!moving && !scrollsPage) {
+            // Compose reports a touch the system took away as a lift that is already consumed.
+            if (!moving && !scrollsPage && !change.isConsumed) {
                 val box = size()
                 send()(PointerCommand.tap((change.position.x / maxOf(box.width, 1)).toDouble(), (change.position.y / maxOf(box.height, 1)).toDouble()))
             }

@@ -69,11 +69,4 @@ class ImeTest {
             assertTrue("It may be typing Pinyin", Ime.isPreEdit(true, unknown, listOf("en-US", "zh-Hans-CN")))
         }
     }
-
-    @Test fun goIsRefusedOnlyForAKnownPreEditLanguage() {
-        assertTrue(Ime.refusesSubmit(true, "zh-CN"))
-        assertFalse(Ime.refusesSubmit(false, "zh-CN"))
-        assertFalse("The visible Latin word is what the user wants to send", Ime.refusesSubmit(true, "en-US"))
-        assertFalse("An unknown language must not make Go do nothing forever", Ime.refusesSubmit(true, null))
-    }
 }

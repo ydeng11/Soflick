@@ -153,11 +153,18 @@ private fun FavoritesList(model: RemoteModel) {
     val rowPx = with(LocalDensity.current) { FavoriteRowHeight.toPx() }
     var dragging by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
-    val from = favorites.indexOfFirst { it.id == dragging }
-    val to = if (from < 0) -1 else (from + offset / rowPx).roundToInt().coerceIn(0, favorites.lastIndex)
     val latestModel by rememberUpdatedState(model)
 
+    fun move(): Pair<Int, Int> {
+        val ids = latestModel.favoriteApps.map { it.id }
+        val start = ids.indexOf(dragging)
+        return start to if (start < 0) -1 else (start + offset / rowPx).roundToInt().coerceIn(0, ids.lastIndex)
+    }
+    val (from, to) = move()
+
+    // The gesture keeps the first composition's copy of this function, so it must read the positions afresh.
     fun finish(commit: Boolean) {
+        val (from, to) = move()
         if (commit && from >= 0 && to != from) latestModel.moveFavorites(setOf(from), if (to > from) to + 1 else to)
         dragging = null; offset = 0f
     }

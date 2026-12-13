@@ -69,7 +69,6 @@ fun KeyboardPanel(model: RemoteModel, sessionId: String?, onCancel: () -> Unit) 
         }
         Composer(
             sessionId = sessionId,
-            draft = keyboard.draft,
             enabled = sessionId != null && !keyboard.enterPending && keyboard.error == null,
             onChange = { text, marked -> if (sessionId != null && keyboard.session?.id == sessionId) model.updateLiveText(text, marked) },
             onSubmit = { if (sessionId != null && keyboard.session?.id == sessionId) model.submitLiveText() },
@@ -87,7 +86,7 @@ fun KeyboardPanel(model: RemoteModel, sessionId: String?, onCancel: () -> Unit) 
  * mark ordinary words they are still autocorrecting and those must keep streaming.
  */
 @Composable
-private fun Composer(sessionId: String?, draft: String, enabled: Boolean, onChange: (String, Boolean) -> Unit, onSubmit: () -> Unit) {
+private fun Composer(sessionId: String?, enabled: Boolean, onChange: (String, Boolean) -> Unit, onSubmit: () -> Unit) {
     val context = LocalContext.current
     val focus = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -99,17 +98,16 @@ private fun Composer(sessionId: String?, draft: String, enabled: Boolean, onChan
         return subtype.languageTag.takeIf { it.isNotBlank() } ?: subtype.locale.takeIf { it.isNotBlank() }
     }
 
-    // A fresh session starts empty; this also follows the model when it resets the draft under the field.
-    LaunchedEffect(draft) {
-        if (field.composition == null && field.text != draft) field = TextFieldValue(draft)
-    }
+    fun isPreEdit(value: TextFieldValue) =
+        Ime.isPreEdit(value.composition != null, languageTag(), LocaleList.getDefault().toLanguageTags().split(','))
+
     LaunchedEffect(sessionId) {
         if (sessionId != null) { focus.requestFocus(); keyboardController?.show() }
     }
 
     fun go() {
         // Go on a half-typed Pinyin syllable would send the Latin letters, so it is refused as on iOS.
-        if (Ime.refusesSubmit(field.composition != null, languageTag())) return
+        if (isPreEdit(field)) return
         onChange(field.text, false)
         onSubmit()
     }
@@ -124,7 +122,7 @@ private fun Composer(sessionId: String?, draft: String, enabled: Boolean, onChan
                 value = field,
                 onValueChange = { next ->
                     field = next
-                    val marked = Ime.isPreEdit(next.composition != null, languageTag(), LocaleList.getDefault().toLanguageTags().split(','))
+                    val marked = isPreEdit(next)
                     onChange(if (marked) "" else next.text, marked)
                 },
                 enabled = enabled,
