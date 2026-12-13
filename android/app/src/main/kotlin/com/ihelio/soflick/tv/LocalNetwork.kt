@@ -15,8 +15,15 @@ class LocalNetwork(context: Context) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
 
     /** null when the phone is not on the TV's subnet, or a VPN is in charge and may refuse sockets that bypass it. */
+    fun reaching(host: String): Network? = try {
+        find(host)
+    } catch (e: SecurityException) {
+        // Some Android 11 phones wrongly refuse getNetworkCapabilities (b/163342798); Android's own choice of network still works.
+        null
+    }
+
     @Suppress("DEPRECATION")
-    fun reaching(host: String): Network? {
+    private fun find(host: String): Network? {
         val tv = InetAddress.getByName(host) as? Inet4Address ?: return null
         if (manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return null
         return manager.allNetworks.firstOrNull { network ->
