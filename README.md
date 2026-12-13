@@ -2,7 +2,7 @@
 
 <img src="design/branding/soflick-logo.png" width="128" alt="Soflick dark remote icon">
 
-A native iPhone remote for LG webOS TVs, built with SwiftUI. Soflick connects directly to your TV over your home Wi-Fi, with no cloud account or backend.
+A native iPhone and Android remote for LG webOS TVs, built with SwiftUI and Jetpack Compose. Soflick connects directly to your TV over your home Wi-Fi, with no cloud account or backend.
 
 [![Soflick product film: touchpad, volume, apps, inputs, typing in several languages and wake](design/ad/soflick-film-preview.webp)](https://imgur.com/a/KEsEu8y)
 
@@ -14,19 +14,32 @@ A native iPhone remote for LG webOS TVs, built with SwiftUI. Soflick connects di
 - Wake a TV from standby by tapping a TV control.
 - Search and launch installed apps; choose and reorder favorites for each TV.
 - List and switch HDMI and other external inputs.
-- Type into supported TV fields with the iPhone keyboard, including Simplified Chinese Pinyin.
+- Type into supported TV fields with the phone keyboard, including Simplified Chinese Pinyin.
 - Dark interface and a matching graphite remote icon.
 
 The keyboard opens when the TV reports a focused native text field. Committed edits stream to the TV; unfinished IME composition stays on the phone. Go / Return waits for pending edit acknowledgements, sends Enter once, and closes typing.
 
 ## Requirements
 
-- iPhone running iOS 16 or later.
+- iPhone running iOS 16 or later, or an Android phone running Android 8.0 or later.
 - An LG webOS TV reachable on the same trusted local network.
 - The TV's private IPv4 address and approval of its pairing prompt.
-- Xcode for building and signing; the project has been built with Xcode 27.2.
+- To build the iPhone app, Xcode; the project has been built with Xcode 27.2. To build the Android app, see [Android development](docs/android.md).
 
-## Build and run
+## Install on Android
+
+Soflick for Android is not on Google Play. Install the APK file directly:
+
+1. On your phone, download `Soflick-<version>.apk` from the [Releases page](https://github.com/ydeng11/Soflick/releases).
+2. Open the downloaded file. When Android asks, allow your browser or file manager to install unknown apps.
+3. If Play Protect says that it does not recognize the developer, check that the file came from the Releases page, then choose to install it.
+4. Open Soflick, tap the **Connection settings** button, enter your TV's address, connect, and approve pairing on the TV.
+
+To update, install the newer APK over the old one. Your TV pairing and favorites are kept.
+
+The Android app has been tested only on an Android 14 emulator with a simulated TV. It has not been tested with a physical TV.
+
+## Build and run on iPhone
 
 1. Open `WebOSRemote.xcodeproj` and select the `WebOSRemote` scheme.
 2. Select your iPhone or an available iPhone simulator.
@@ -70,7 +83,7 @@ Evidence lands in `.planning/verification/<output name>/` (default `ios-tv-integ
 
 ## Compatibility and privacy
 
-Soflick uses the TV's local SSAP WebSocket and pointer services. Pairing credentials and the TV certificate fingerprint are stored in device-only Keychain items. A changed TV certificate requires explicit approval and fresh pairing. Soflick reconnects to the saved TV when you open the app or return to it. It retries a dropped connection while you use the remote. Choosing **Disconnect** pauses automatic connections until you choose **Connect to TV**.
+Soflick uses the TV's local SSAP WebSocket and pointer services. Pairing credentials and the TV certificate fingerprint are stored in device-only Keychain items on iPhone. On Android, they are encrypted with a key that stays in the Android Keystore, and they are excluded from backups. A changed TV certificate requires explicit approval and fresh pairing. Soflick reconnects to the saved TV when you open the app or return to it. It retries a dropped connection while you use the remote. Choosing **Disconnect** pauses automatic connections until you choose **Connect to TV**.
 
 Text input depends on the TV app reporting a native editable field. Custom keyboards, including some YouTube search interfaces, may not support this flow. Automatic discovery, Siri integration and lock-screen controls are not implemented. Hardware behavior varies by TV, firmware and app; simulator results do not establish compatibility with every device.
 

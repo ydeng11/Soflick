@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- allowBackup does not stop phone-to-phone transfer. As on iOS, settings may move to a new phone but credentials may not. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="soflick-secrets.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="soflick-secrets.xml" />
+    </device-transfer>
+</data-extraction-rules>
