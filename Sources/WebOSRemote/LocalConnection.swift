@@ -116,6 +116,8 @@ enum SecretStore {
     @Published var connecting = false
     @Published var certificate: String?
     @Published private(set) var connectionProblem: String?
+    /// The TV refused a permission this pairing lacks; only then does Connection offer to pair again.
+    @Published private(set) var permissionRejected = false
     @Published var textBusy = false
     @Published private(set) var appLibrary = AppLibrary()
     @Published private(set) var appsLoading = false
@@ -330,7 +332,7 @@ enum SecretStore {
     }
     private func connect(approvedCertificate: String?, reusePairingKey: Bool = true) {
         guard !demo else { return }
-        closeConnection(); notice = ""
+        closeConnection(); notice = ""; permissionRejected = false
         do {
             let tv = try TVEndpoint(host)
             // An interrupted explicit re-pair must not silently fall back to the old credentials.
@@ -456,6 +458,7 @@ enum SecretStore {
                 }
                 if id == "keyboard-focus" {
                     if rejected {
+                        permissionRejected = true
                         tvKeyboardFocused = false
                         if keyboardSession?.target == .tv { closeLiveKeyboard() }
                         keyboardStatus = "The TV did not enable keyboard detection. Open Connection and choose Pair again for input access."
@@ -483,6 +486,7 @@ enum SecretStore {
                     continue
                 }
                 if purpose == "power" {
+                    if rejected { permissionRejected = true }
                     notice = rejected ? "The TV did not allow power off. Open Connection, choose Pair again, and approve on the TV." : "TV turning off"
                     continue
                 }

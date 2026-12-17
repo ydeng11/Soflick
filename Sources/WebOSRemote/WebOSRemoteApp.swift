@@ -291,7 +291,7 @@ struct ConnectionView: View {
                     Text(model.status).font(.footnote)
                     if model.connecting || model.ready || model.certificate != nil { Button("Disconnect") { model.disconnect() } }
                     else { Button("Connect to TV") { model.connect() } }
-                    if model.ready { Button("Pair again for input access") { model.pairAgain() } }
+                    if model.ready && model.permissionRejected { Button("Pair again for input access") { model.pairAgain() } }
                 }
                 if let certificate = model.certificate {
                     Section("TV certificate changed") {
