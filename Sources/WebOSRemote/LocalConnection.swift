@@ -115,6 +115,7 @@ enum SecretStore {
     @Published var ready = false
     @Published var connecting = false
     @Published var certificate: String?
+    @Published private(set) var connectionProblem: String?
     @Published var textBusy = false
     @Published private(set) var appLibrary = AppLibrary()
     @Published private(set) var appsLoading = false
@@ -150,6 +151,10 @@ enum SecretStore {
     let demo: Bool
     private let defaults: UserDefaults
     private let sendWake: (TVEndpoint, WakePacket) throws -> Void
+    private let wakeTimeout: TimeInterval
+    // Set when a wake got no connection in time, which usually means the TV's address changed.
+    private var wakeUnanswered = false
+    private var wakeWatch: Task<Void, Never>?
     private let makeSocket: (URLSession, URL) -> URLSessionWebSocketTask
     private var inForeground = false
     private var awaitingApproval = false
@@ -195,8 +200,10 @@ enum SecretStore {
          uiPreview: Bool = Bundle.main.object(forInfoDictionaryKey: "UIOnlyPreview") as? Bool ?? false,
          defaults: UserDefaults = .standard,
          sendWake: @escaping (TVEndpoint, WakePacket) throws -> Void = WakeOnLAN.send,
-         makeSocket: @escaping (URLSession, URL) -> URLSessionWebSocketTask = { $0.webSocketTask(with: $1) }) {
+         makeSocket: @escaping (URLSession, URL) -> URLSessionWebSocketTask = { $0.webSocketTask(with: $1) },
+         wakeTimeout: TimeInterval = 40) {
         self.sendWake = sendWake
+        self.wakeTimeout = wakeTimeout
         self.makeSocket = makeSocket
         self.defaults = defaults
         self.demo = demo || uiPreview
@@ -218,24 +225,49 @@ enum SecretStore {
             && defaults.string(forKey: "tvHost") == host && certificate == nil
     }
 
-    var remoteControlsEnabled: Bool {
-        ready || (canReconnect && !awaitingApproval && WakePacket(wakeMAC) != nil)
-    }
+    /// Only connect() saves the address, so a TV that is merely off stays set up.
+    var hasSavedTV: Bool { demo || defaults.string(forKey: "tvHost") != nil }
+
+    // Controls stay pressable while offline so a press can explain what is wrong.
+    var remoteControlsEnabled: Bool { ready || !awaitingApproval }
+
+    func dismissConnectionProblem() { connectionProblem = nil }
 
     // Called only from a TV control's activation. Never queue that action across a wake.
     func performRemoteAction(_ action: () -> Void) {
         if ready { action(); return }
-        guard canReconnect, !awaitingApproval, let tv = try? TVEndpoint(host) else { return }
-        let addresses = manualWakeMAC.map { [$0] } ?? discoveredWakeMACs
+        guard !awaitingApproval else { return }
+        if certificate != nil {
+            connectionProblem = "The TV certificate changed. Review it in Connection Settings before reconnecting."
+            return
+        }
+        guard canReconnect, let tv = try? TVEndpoint(host) else {
+            connectionProblem = "Soflick isn't connected to the TV. Open Connection Settings to connect."
+            return
+        }
+        if wakeUnanswered {
+            connectionProblem = "Soflick woke the TV but couldn't connect. If the TV's IP address changed, update it in Connection Settings."
+            return
+        }
+        let packets = (manualWakeMAC.map { [$0] } ?? discoveredWakeMACs).compactMap(WakePacket.init)
+        if packets.isEmpty {
+            connectionProblem = "Soflick can't reach the TV. Turn the TV on, or add its MAC address in Connection Settings so Soflick can wake it."
+            return
+        }
         var sent = false
-        for address in addresses {
-            guard let packet = WakePacket(address) else { continue }
+        for packet in packets {
             do { try sendWake(tv, packet); sent = true }
             catch { wakeNotice = error.localizedDescription }
         }
         if sent {
             if reconnectTask != nil || !connecting { connect() }
             wakeNotice = "Wake requested. Use the remote once the TV connects."
+            wakeWatch?.cancel()
+            wakeWatch = Task { [weak self, wakeTimeout] in
+                do { try await Task.sleep(nanoseconds: UInt64(wakeTimeout * 1_000_000_000)) } catch { return }
+                guard let self, !self.ready else { return }
+                self.wakeUnanswered = true
+            }
         }
     }
 
@@ -248,6 +280,7 @@ enum SecretStore {
     func didEnterBackground() {
         inForeground = false
         wakeNotice = ""
+        wakeWatch?.cancel(); wakeWatch = nil; wakeUnanswered = false
         retryDelay = 1
         // A certificate awaiting a decision has already closed its sockets.
         if certificate == nil { closeConnection() }
@@ -401,6 +434,7 @@ enum SecretStore {
             }
             retryDelay = 1
             wakeNotice = ""
+            wakeWatch?.cancel(); wakeWatch = nil; wakeUnanswered = false
             ready = true; connecting = false; status = "Connected to LG TV"; timeout?.cancel()
             refreshApps()
             refreshInputs()
