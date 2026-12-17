@@ -51,9 +51,10 @@ fun ConnectionSheet(model: RemoteModel, onDone: () -> Unit) {
             Field(model.host, { model.host = it }, "TV IP address", enabled = !hostLocked, keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, autoCorrectEnabled = false), tag = "hostField")
         }
         CellRow(RowPosition.Middle, verticalPadding = 14.dp) { Text(model.status, style = Type.Footnote) }
-        val actionPosition = if (model.ready) RowPosition.Middle else RowPosition.Last
+        val offerPairAgain = model.ready && model.permissionRejected
+        val actionPosition = if (offerPairAgain) RowPosition.Middle else RowPosition.Last
         if (hostLocked) LinkRow("Disconnect", actionPosition, onClick = model::disconnect) else LinkRow("Connect to TV", actionPosition, onClick = model::connect)
-        if (model.ready) LinkRow("Pair again for input access", RowPosition.Last, onClick = model::pairAgain)
+        if (offerPairAgain) LinkRow("Pair again for input access", RowPosition.Last, onClick = model::pairAgain)
 
         model.certificate?.let { certificate ->
             SectionHeader("TV certificate changed")

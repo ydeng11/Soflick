@@ -77,6 +77,8 @@ class RemoteModel(
     var certificate by mutableStateOf<String?>(null); internal set
     /** Why the last remote press could not reach the TV; the screen shows it until [dismissConnectionProblem]. */
     var connectionProblem by mutableStateOf<String?>(null); private set
+    /** The TV refused a permission this pairing lacks; only then does Connection offer to pair again. */
+    var permissionRejected by mutableStateOf(false); private set
     var appLibrary by mutableStateOf(AppLibrary()); private set
     var appsLoading by mutableStateOf(false); private set
     var appsError by mutableStateOf<String?>(null); private set
@@ -288,7 +290,7 @@ class RemoteModel(
 
     private fun connect(approvedCertificate: String?, reusePairingKey: Boolean = true) {
         if (demo) return
-        closeConnection(); notice = ""
+        closeConnection(); notice = ""; permissionRejected = false
         val tv = try { TvEndpoint.parse(host) } catch (e: RemoteException) { notice = e.message ?: ""; return }
         // An interrupted explicit re-pair must not silently fall back to the old credentials.
         setPaused(approvedCertificate != null || !reusePairingKey)
@@ -414,7 +416,7 @@ class RemoteModel(
                     continue
                 }
                 "keyboard-focus" -> {
-                    if (rejected) keyboard.focusRejected() else keyboard.applyStatus(payload)
+                    if (rejected) { permissionRejected = true; keyboard.focusRejected() } else keyboard.applyStatus(payload)
                     continue
                 }
                 "volume" -> { if (!rejected) applyVolumeStatus(payload); continue }
@@ -434,7 +436,10 @@ class RemoteModel(
                 continue
             }
             when (purpose) {
-                "power" -> notice = if (rejected) "The TV did not allow power off. Open Connection, choose Pair again, and approve on the TV." else "TV turning off"
+                "power" -> {
+                    if (rejected) permissionRejected = true
+                    notice = if (rejected) "The TV did not allow power off. Open Connection, choose Pair again, and approve on the TV." else "TV turning off"
+                }
                 "setMute", "volumeStep", "setVolume" -> if (rejected) notice = if (purpose == "setMute") "The TV rejected mute." else "The TV rejected the volume change."
                 "liveText" -> keyboard.finishReply(id, if (rejected) RemoteException("The TV rejected text input. Check the TV field before typing again.") else null)
                 "inputs" -> if (id == inputsRequestID) {

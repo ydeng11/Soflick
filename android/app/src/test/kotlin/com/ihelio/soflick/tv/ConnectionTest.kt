@@ -180,6 +180,23 @@ class ConnectionTest {
         assertFalse(rig.transport.sockets.last { !it.url.contains("/resources/") }.sent.first().contains("\"client-key\""))
     }
 
+    @Test fun pairAgainIsOfferedOnlyAfterTheTvRefusesKeyboardDetection() = runTest {
+        val rig = connected()
+        assertFalse("A fresh pairing already has every permission, so pairing again would only cost a TV prompt", rig.model.permissionRejected)
+        rig.transport.control.push("""{"id":"keyboard-focus","type":"error","error":"denied"}"""); runCurrent()
+        assertTrue("A pairing from before keyboard detection needs a way to renew it", rig.model.permissionRejected)
+        rig.model.pairAgain(); runCurrent()
+        assertFalse("A new pairing holds every permission until the TV refuses one", rig.model.permissionRejected)
+    }
+
+    @Test fun aRefusedPowerOffOffersPairAgain() = runTest {
+        val rig = connected()
+        rig.model.turnOff(); runCurrent()
+        val id = rig.transport.control.lastId("system/turnOff")
+        rig.transport.control.push("""{"id":"$id","type":"error","error":"401 insufficient permissions"}"""); runCurrent()
+        assertTrue("The power-off notice tells the user to pair again, so the row must be there", rig.model.permissionRejected)
+    }
+
     @Test fun aChangedCertificateShowsItsDigestAndDoesNotRetryOrSendAnyKey() = runTest {
         val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST); it.putString("wakeMAC.$HOST", "02:11:22:33:44:55") })
         rig.secrets.values["certificate:$HOST"] = "11:22"
