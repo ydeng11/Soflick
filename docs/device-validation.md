@@ -16,7 +16,7 @@ For first pairing, Soflick holds the TV certificate's SHA-256 fingerprint for th
 
 Later connections and the pointer socket require the saved certificate. If the certificate changes, Soflick stops and asks for explicit approval. Verify the TV address before choosing **Approve certificate and pair again**, then approve fresh pairing on the TV. New credentials are saved only after registration succeeds.
 
-If previously granted permissions do not allow keyboard or input operations, choose **Pair again for input access** and approve the new TV prompt. Optional permission failures should not erase known favorites or disable ordinary controls.
+If previously granted permissions do not allow keyboard or input operations, choose **Pair again for input access** and approve the new TV prompt. Soflick shows this option only after the TV refuses keyboard detection or power off. Optional permission failures should not erase known favorites or disable ordinary controls.
 
 Soflick closes its sockets in the background and reconnects to the saved TV when you return or relaunch. If the TV or Wi-Fi is temporarily unavailable, the remote retries while open, with delays increasing to 30 seconds. Choosing **Disconnect** pauses reconnection across launches until you choose **Connect to TV**. A rejected pairing or changed certificate requires your attention.
 

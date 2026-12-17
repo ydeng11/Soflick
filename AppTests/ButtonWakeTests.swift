@@ -8,13 +8,18 @@ import XCTest
     private var wakeHosts: [String] = []
     private let host = "192.168.1.17"
 
-    private func model() -> RemoteModel {
+    private let certificateChanged = "The TV certificate changed. Review it in Connection Settings before reconnecting."
+    private let notConnected = "Soflick isn't connected to the TV. Open Connection Settings to connect."
+    private let wokeButNoConnection = "Soflick woke the TV but couldn't connect. If the TV's IP address changed, update it in Connection Settings."
+    private let unreachable = "Soflick can't reach the TV. Turn the TV on, or add its MAC address in Connection Settings so Soflick can wake it."
+
+    private func model(wakeTimeout: TimeInterval = 40) -> RemoteModel {
         RemoteModel(demo: false, defaults: defaults, sendWake: { tv, packet in
             self.packets.append(packet.data)
             self.wakeHosts.append(tv.host)
         }, makeSocket: { session, _ in
             session.webSocketTask(with: URL(string: "wss://127.0.0.1:1/")!)
-        })
+        }, wakeTimeout: wakeTimeout)
     }
 
     override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
@@ -94,12 +99,63 @@ import XCTest
         XCTAssertTrue(reopened.remoteControlsEnabled)
         reopened.host = "192.168.1.18"
         XCTAssertEqual(reopened.wakeMAC, "")
-        XCTAssertFalse(reopened.remoteControlsEnabled)
+        reopened.performRemoteAction { XCTFail("An edited address has not been connected yet") }
+        XCTAssertEqual(reopened.connectionProblem, notConnected, "The press must say why nothing happened")
         reopened.host = host
         reopened.certificate = "changed"
         reopened.performRemoteAction { XCTFail("Certificate review is pending") }
+        XCTAssertEqual(reopened.connectionProblem, certificateChanged, "A changed certificate needs review, not a wake")
         reopened.disconnect()
         reopened.performRemoteAction { XCTFail("Disconnect pauses remote controls") }
+        XCTAssertEqual(reopened.connectionProblem, notConnected)
         XCTAssertTrue(wakeHosts.isEmpty)
+    }
+
+    func testOnlyAConnectedAddressCountsAsSetUp() {
+        XCTAssertTrue(RemoteModel(demo: true, defaults: defaults).hasSavedTV, "The demo needs no setup")
+        let fresh = model()
+        XCTAssertFalse(fresh.hasSavedTV, "The sample address was never connected, so first use must offer setup")
+        fresh.performRemoteAction { XCTFail("No TV is set up") }
+        XCTAssertEqual(fresh.connectionProblem, notConnected, "A press before setup must lead to Connection Settings")
+        fresh.host = host
+        fresh.connect()
+        defer { fresh.disconnect() }
+        XCTAssertTrue(fresh.hasSavedTV, "Once connected, a TV that is off later must not bring setup back")
+    }
+
+    func testAnOfflineTVWithoutAWakeAddressExplainsThePressInsteadOfGreyingOut() {
+        defaults.set(host, forKey: "tvHost")
+        let remote = model()
+        remote.didBecomeActive()
+        defer { remote.disconnect() }
+        XCTAssertTrue(remote.remoteControlsEnabled, "Greyed-out controls give no hint why the remote does nothing")
+        remote.performRemoteAction { XCTFail("No command may run while the TV is offline") }
+        XCTAssertEqual(remote.connectionProblem, unreachable)
+        remote.dismissConnectionProblem()
+        XCTAssertNil(remote.connectionProblem)
+        remote.wakeMAC = "02:11:22"
+        remote.performRemoteAction { XCTFail("An invalid wake address cannot wake the TV") }
+        XCTAssertEqual(remote.connectionProblem, unreachable)
+        XCTAssertTrue(wakeHosts.isEmpty)
+    }
+
+    func testAWakeThatNeverConnectsPointsToTheAddressInsteadOfWakingAgain() async throws {
+        defaults.set(host, forKey: "tvHost")
+        let remote = model(wakeTimeout: 0.05)
+        remote.wakeMAC = "02:11:22:33:44:55"
+        remote.didBecomeActive()
+        defer { remote.disconnect() }
+        remote.performRemoteAction { XCTFail("The wake press must not also send a command") }
+        XCTAssertEqual(wakeHosts, [host])
+        XCTAssertNil(remote.connectionProblem, "A fresh wake gets its chance to connect first")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        remote.performRemoteAction { XCTFail("The TV never connected") }
+        XCTAssertEqual(remote.connectionProblem, wokeButNoConnection)
+        XCTAssertEqual(wakeHosts, [host], "Waking the old address again cannot help when the TV's address changed")
+        remote.dismissConnectionProblem()
+        remote.didEnterBackground()
+        remote.didBecomeActive()
+        remote.performRemoteAction { XCTFail("The wake press must not also send a command") }
+        XCTAssertEqual(wakeHosts, [host, host], "Coming back to the remote gives waking another try")
     }
 }

@@ -75,6 +75,10 @@ class RemoteModel(
     var ready by mutableStateOf(false); internal set
     var connecting by mutableStateOf(false); internal set
     var certificate by mutableStateOf<String?>(null); internal set
+    /** Why the last remote press could not reach the TV; the screen shows it until [dismissConnectionProblem]. */
+    var connectionProblem by mutableStateOf<String?>(null); private set
+    /** The TV refused a permission this pairing lacks; only then does Connection offer to pair again. */
+    var permissionRejected by mutableStateOf(false); private set
     var appLibrary by mutableStateOf(AppLibrary()); private set
     var appsLoading by mutableStateOf(false); private set
     var appsError by mutableStateOf<String?>(null); private set
@@ -106,6 +110,9 @@ class RemoteModel(
     private var retryDelay = 1
     private var reconnectTask: Job? = null
     private var wakeJob: Job? = null
+    private var wakeWatch: Job? = null
+    // A wake that never produced a connection; waking the same address again cannot help.
+    private var wakeUnanswered = false
     private var libraryHost = ""
     private var appsRequestID: String? = null
     private var appsTimeout: Job? = null
@@ -164,21 +171,37 @@ class RemoteModel(
             return !demo && inForeground && !settings.getBool("tvReconnectPaused") && settings.getString("tvHost") == host && certificate == null
         }
 
+    /** A saved address means setup is done, whether or not the TV is on right now. */
+    @Suppress("UNUSED_EXPRESSION")
+    val hasSavedTV: Boolean
+        get() {
+            settingsVersion
+            return demo || settings.getString("tvHost") != null
+        }
+
+    // Offline controls stay pressable so a press can explain the problem; only a pending TV approval disables them.
     val remoteControlsEnabled: Boolean
-        get() = ready || (canReconnect && !awaitingApproval && WakePacket.parse(wakeMAC) != null)
+        get() = ready || !awaitingApproval
 
     private fun setPaused(paused: Boolean) { settings.putBool("tvReconnectPaused", paused); settingsVersion++ }
 
     // Called only from a TV control's activation. Never queue that action across a wake.
     fun performRemoteAction(action: () -> Unit) {
         if (ready) { action(); return }
-        if (!canReconnect || awaitingApproval || wakeJob?.isActive == true) return
-        val tv = TvEndpoint.parseOrNull(host) ?: return
-        val addresses = manualWakeMAC?.let { listOf(it) } ?: discoveredWakeMACs
+        if (awaitingApproval || wakeJob?.isActive == true) return
+        val tv = TvEndpoint.parseOrNull(host)
+        val packets = (manualWakeMAC?.let { listOf(it) } ?: discoveredWakeMACs).mapNotNull { WakePacket.parse(it) }
+        connectionProblem = when {
+            certificate != null -> "The TV certificate changed. Review it in Connection Settings before reconnecting."
+            !canReconnect || tv == null -> "Soflick isn't connected to the TV. Open Connection Settings to connect."
+            wakeUnanswered -> "Soflick woke the TV but couldn't connect. If the TV's IP address changed, update it in Connection Settings."
+            packets.isEmpty() -> "Soflick can't reach the TV. Turn the TV on, or add its MAC address in Connection Settings so Soflick can wake it."
+            else -> null
+        }
+        if (connectionProblem != null || tv == null) return
         wakeJob = scope.launch {
             var sent = false
-            for (address in addresses) {
-                val packet = WakePacket.parse(address) ?: continue
+            for (packet in packets) {
                 try {
                     sendWake(tv, packet); sent = true
                 } catch (e: CancellationException) {
@@ -191,9 +214,18 @@ class RemoteModel(
             if (sent && !ready && canReconnect && !awaitingApproval && host == tv.host) {
                 if (reconnectTask != null || !connecting) connect()
                 wakeNotice = "Wake requested. Use the remote once the TV connects."
+                wakeWatch?.cancel()
+                wakeWatch = scope.launch {
+                    delay(CONNECT_TIMEOUT_MS)
+                    if (!ready) wakeUnanswered = true
+                }
             }
         }
     }
+
+    fun dismissConnectionProblem() { connectionProblem = null }
+
+    private fun forgetWake() { wakeWatch?.cancel(); wakeWatch = null; wakeUnanswered = false }
 
     fun didBecomeActive() {
         inForeground = true
@@ -206,6 +238,7 @@ class RemoteModel(
         wakeNotice = ""
         retryDelay = 1
         wakeJob?.cancel()
+        forgetWake()
         // A certificate awaiting a decision has already closed its sockets.
         if (certificate == null) closeConnection()
     }
@@ -257,7 +290,7 @@ class RemoteModel(
 
     private fun connect(approvedCertificate: String?, reusePairingKey: Boolean = true) {
         if (demo) return
-        closeConnection(); notice = ""
+        closeConnection(); notice = ""; permissionRejected = false
         val tv = try { TvEndpoint.parse(host) } catch (e: RemoteException) { notice = e.message ?: ""; return }
         // An interrupted explicit re-pair must not silently fall back to the old credentials.
         setPaused(approvedCertificate != null || !reusePairingKey)
@@ -354,6 +387,7 @@ class RemoteModel(
             }
             retryDelay = 1
             wakeNotice = ""
+            forgetWake()
             ready = true; connecting = false; status = "Connected to LG TV"; timeout?.cancel()
             refreshApps()
             refreshInputs()
@@ -382,7 +416,7 @@ class RemoteModel(
                     continue
                 }
                 "keyboard-focus" -> {
-                    if (rejected) keyboard.focusRejected() else keyboard.applyStatus(payload)
+                    if (rejected) { permissionRejected = true; keyboard.focusRejected() } else keyboard.applyStatus(payload)
                     continue
                 }
                 "volume" -> { if (!rejected) applyVolumeStatus(payload); continue }
@@ -402,7 +436,10 @@ class RemoteModel(
                 continue
             }
             when (purpose) {
-                "power" -> notice = if (rejected) "The TV did not allow power off. Open Connection, choose Pair again, and approve on the TV." else "TV turning off"
+                "power" -> {
+                    if (rejected) permissionRejected = true
+                    notice = if (rejected) "The TV did not allow power off. Open Connection, choose Pair again, and approve on the TV." else "TV turning off"
+                }
                 "setMute", "volumeStep", "setVolume" -> if (rejected) notice = if (purpose == "setMute") "The TV rejected mute." else "The TV rejected the volume change."
                 "liveText" -> keyboard.finishReply(id, if (rejected) RemoteException("The TV rejected text input. Check the TV field before typing again.") else null)
                 "inputs" -> if (id == inputsRequestID) {

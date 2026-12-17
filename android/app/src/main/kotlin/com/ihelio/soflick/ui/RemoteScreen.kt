@@ -48,9 +48,11 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,7 +104,8 @@ fun SoflickApp(model: RemoteModel) {
 
 @Composable
 private fun RemoteScreen(model: RemoteModel) {
-    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    // First use opens the connection guide; once a TV is saved the remote never asks for setup again.
+    var sheet by remember { mutableStateOf(if (model.hasSavedTV) null else Sheet.Connection) }
     var keyboardPresented by remember { mutableStateOf(false) }
     var powerOffPresented by remember { mutableStateOf(false) }
     var volumePanelPresented by remember { mutableStateOf(false) }
@@ -166,7 +169,7 @@ private fun RemoteScreen(model: RemoteModel) {
                 }
             }
             Favorites(model, controlsEnabled, onEdit = { sheet = Sheet.Favorites })
-            if (!model.ready) {
+            if (!model.hasSavedTV) {
                 Text(
                     "Set up TV connection", style = Type.Body, color = Color.Black, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.CenterHorizontally).clip(CircleShape).background(Palette.Accent)
@@ -228,6 +231,15 @@ private fun RemoteScreen(model: RemoteModel) {
                 "The TV app did not report its playback state.",
                 listOf(SheetAction("Play") { model.setPlayback(PlaybackAction.Play) }, SheetAction("Pause") { model.setPlayback(PlaybackAction.Pause) }),
                 onDismiss = model::dismissPlaybackChoice,
+            )
+        }
+        model.connectionProblem?.let { problem ->
+            AlertDialog(
+                onDismissRequest = model::dismissConnectionProblem,
+                title = { Text("TV not connected") },
+                text = { Text(problem) },
+                confirmButton = { TextButton({ model.dismissConnectionProblem(); sheet = Sheet.Connection }) { Text("Connection Settings") } },
+                dismissButton = { TextButton(model::dismissConnectionProblem) { Text("Cancel") } },
             )
         }
     }

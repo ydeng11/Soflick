@@ -259,19 +259,40 @@ final class RemoteUITests: XCTestCase {
         XCTAssertFalse(app.otherElements["tvKeyboardPanel"].exists, "The wake-up press must not also open an editor")
     }
 
-    func testDisconnectedControlsAndSetupAreHonest() {
+    func testFirstLaunchOpensTheConnectionGuideAndPressesLeadBackToIt() {
+        continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-tvReconnectPaused", "YES"]
+        // An empty list hides any TV address an earlier test saved, so the app sees a first launch.
+        app.launchArguments = ["-tvHost", "()"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Not connected"].exists)
-        for label in ["Volume", "Play/Pause"] {
-            XCTAssertFalse(app.buttons[label].isEnabled)
-        }
-        XCTAssertFalse(app.buttons["OK"].isEnabled)
-        XCTAssertFalse(app.buttons["Cursor touchpad"].isEnabled)
-        app.buttons["Connection settings"].tap()
-        XCTAssertTrue(app.buttons["Connect to TV"].exists)
+        XCTAssertTrue(app.buttons["Connect to TV"].waitForExistence(timeout: 3), "First use must open the connection guide without a tap")
         XCTAssertFalse(app.staticTexts["TV Keyboard link"].exists)
-        XCTAssertTrue(app.staticTexts["10.0.0.9"].exists || app.textFields["TV IP address"].exists)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Set up TV connection"].waitForExistence(timeout: 3), "Until a TV is set up, setup stays one tap away")
+        XCTAssertTrue(app.staticTexts["Not connected"].exists)
+        app.buttons["OK"].tap()
+        let prompt = app.alerts["TV not connected"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 3), "A press must explain why nothing happened")
+        XCTAssertTrue(prompt.staticTexts["Soflick isn't connected to the TV. Open Connection Settings to connect."].exists)
+        prompt.buttons["Cancel"].tap()
+        XCTAssertFalse(prompt.waitForExistence(timeout: 1))
+        XCTAssertFalse(app.buttons["Connect to TV"].exists, "Cancel must leave the remote as it was")
+    }
+
+    func testASavedTVThatIsOffPromptsInsteadOfShowingSetup() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-tvHost", "192.168.254.236", "-tvReconnectPaused", "YES"]
+        app.launch()
+        let ok = app.buttons["OK"]
+        XCTAssertTrue(ok.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Connect to TV"].exists, "A TV that was set up must not reopen the guide")
+        XCTAssertFalse(app.buttons["Set up TV connection"].exists, "Turning the TV off must not bring setup back")
+        XCTAssertTrue(ok.isEnabled, "The remote stays pressable so a press can explain the problem")
+        ok.tap()
+        let prompt = app.alerts["TV not connected"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 3), "A press must explain why nothing happened")
+        prompt.buttons["Connection Settings"].tap()
+        XCTAssertTrue(app.buttons["Connect to TV"].waitForExistence(timeout: 3), "The prompt must lead to Connection Settings")
     }
 }

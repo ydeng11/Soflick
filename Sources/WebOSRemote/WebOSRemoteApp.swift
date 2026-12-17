@@ -110,7 +110,7 @@ struct RemoteView: View {
                             }.padding(.vertical, 2)
                         }.disabled(!model.remoteControlsEnabled)
                     }
-                    if !model.ready {
+                    if !model.hasSavedTV {
                         Button("Set up TV connection") { sheet = .connection }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
                     }
                     Text("LG webOS • Direct on your Wi-Fi").font(.caption2).foregroundStyle(.tertiary)
@@ -155,6 +155,13 @@ struct RemoteView: View {
                 }
             }
             .onReceive(model.$choosePlayback) { playbackChoicesPresented = $0 }
+            .onAppear { if !model.hasSavedTV { sheet = .connection } }
+            .alert("TV not connected", isPresented: Binding(get: { model.connectionProblem != nil },
+                                                            set: { if !$0 { model.dismissConnectionProblem() } }),
+                   presenting: model.connectionProblem) { _ in
+                Button("Connection Settings") { sheet = .connection }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text($0) }
             .onChange(of: model.keyboardSession?.id) { _ in
                 if model.keyboardSession == nil { keyboardPresented = false }
                 else { presentAutomaticKeyboard() }
@@ -284,7 +291,7 @@ struct ConnectionView: View {
                     Text(model.status).font(.footnote)
                     if model.connecting || model.ready || model.certificate != nil { Button("Disconnect") { model.disconnect() } }
                     else { Button("Connect to TV") { model.connect() } }
-                    if model.ready { Button("Pair again for input access") { model.pairAgain() } }
+                    if model.ready && model.permissionRejected { Button("Pair again for input access") { model.pairAgain() } }
                 }
                 if let certificate = model.certificate {
                     Section("TV certificate changed") {
