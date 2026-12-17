@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.cancel
 import androidx.compose.ui.test.click
@@ -237,15 +236,34 @@ class RemoteUiTest {
         assertEquals("The order survives a relaunch", dragged, model(demo = true, settings = settings).favoriteApps.map { it.id })
     }
 
-    @Test fun disconnectedControlsAndSetupAreHonest() {
-        val settings = InMemorySettings().apply { putBool("tvReconnectPaused", true) }
-        launch(demo = false, settings = settings)
-        rule.onAllNodesWithText("Not connected").onFirst().assertExists()
-        for (label in listOf("Volume", "Play/Pause", "Cursor touchpad")) rule.onNodeWithContentDescription(label).assertIsNotEnabled()
-        rule.onNodeWithText("OK").assertIsNotEnabled()
-        tap("Connection settings")
+    @Test fun firstLaunchOpensTheConnectionGuide() {
+        launch(demo = false)
         rule.onNodeWithText("Connect to TV").assertExists()
         rule.onNodeWithTag("hostField").assertExists()
+        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Set up TV connection").assertExists()
+    }
+
+    // A saved TV that is off is not a setup problem: the remote stays usable and each press says what is wrong.
+    @Test fun disconnectedControlsAndSetupAreHonest() {
+        val host = "192.168.254.233"
+        val settings = InMemorySettings().apply { putString("tvHost", host); putBool("tvReconnectPaused", true) }
+        launch(demo = false, settings = settings)
+        rule.onAllNodesWithText("Not connected").onFirst().assertExists()
+        rule.onNodeWithText("Connect to TV").assertDoesNotExist()
+        rule.onNodeWithText("Set up TV connection").assertDoesNotExist()
+        for (label in listOf("Volume", "Play/Pause", "Cursor touchpad")) rule.onNodeWithContentDescription(label).assertIsEnabled()
+        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithText("TV not connected").assertExists()
+        rule.onNodeWithText("Soflick isn't connected to the TV. Open Connection Settings to connect.").assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("TV not connected").assertDoesNotExist()
+        tap("Volume")
+        rule.onNodeWithText("Connection Settings").performClick()
+        rule.onNodeWithText("TV not connected").assertDoesNotExist()
+        rule.onNodeWithText("Connect to TV").assertExists()
+        rule.onNodeWithTag("hostField").assertTextContains(host)
+        assertTrue("A paused TV is never woken by a press", wakes.isEmpty())
     }
 
     @Test fun configuredSleepingTVOffersRemoteControlsAndPowerWakesIt() {

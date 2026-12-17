@@ -133,6 +133,8 @@ class ConnectionTest {
         assertEquals("Awaiting TV approval • check TV screen", rig.model.status)
         assertFalse(rig.model.ready)
         assertFalse("An unapproved prompt must not enable wake or controls", rig.model.remoteControlsEnabled)
+        rig.model.performRemoteAction { throw AssertionError("The TV is still asking for approval") }
+        assertNull("The TV screen already tells the user what to do", rig.model.connectionProblem)
         advanceTimeBy(40_001); runCurrent()
         assertEquals("TV approval timed out. Connect again when the TV is ready.", rig.model.notice)
         assertTrue("A timed-out approval must not retry by itself", rig.settings.getBool("tvReconnectPaused"))
@@ -179,7 +181,7 @@ class ConnectionTest {
     }
 
     @Test fun aChangedCertificateShowsItsDigestAndDoesNotRetryOrSendAnyKey() = runTest {
-        val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST) })
+        val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST); it.putString("wakeMAC.$HOST", "02:11:22:33:44:55") })
         rig.secrets.values["certificate:$HOST"] = "11:22"
         rig.secrets.values["pairing:$HOST"] = "old-key"
         rig.model.didBecomeActive(); runCurrent()
@@ -189,7 +191,10 @@ class ConnectionTest {
         assertTrue("Nothing was sent, so nothing was disclosed", rig.transport.sockets.isEmpty())
         advanceTimeBy(120_000); runCurrent()
         assertEquals(1, rig.transport.connectAttempts)
-        assertFalse(rig.model.remoteControlsEnabled)
+        rig.model.performRemoteAction { throw AssertionError("Certificate review is pending") }
+        runCurrent()
+        assertEquals(CERTIFICATE_CHANGED, rig.model.connectionProblem)
+        assertTrue("A press must not wake a TV whose certificate nobody approved", rig.wakes.isEmpty())
     }
 
     @Test fun approvingTheCertificatePairsAgainAndSavesTheNewPinOnlyAfterPairing() = runTest {
@@ -361,20 +366,115 @@ class WakeTest {
         assertTrue(reopened.remoteControlsEnabled)
         reopened.host = "192.168.1.18"
         assertEquals("", reopened.wakeMAC)
-        assertFalse(reopened.remoteControlsEnabled)
+        reopened.performRemoteAction { throw AssertionError("An edited address is not the saved TV") }
+        assertEquals(NOT_CONNECTED, reopened.connectionProblem)
         reopened.host = HOST
         reopened.certificate = "changed"
         reopened.performRemoteAction { throw AssertionError("Certificate review is pending") }
+        assertEquals(CERTIFICATE_CHANGED, reopened.connectionProblem)
         reopened.disconnect()
         reopened.performRemoteAction { throw AssertionError("Disconnect pauses remote controls") }
+        assertEquals(NOT_CONNECTED, reopened.connectionProblem)
         runCurrent()
         assertTrue(rig.wakes.isEmpty())
     }
 
-    @Test fun anInvalidMacCannotEnableWake() = runTest {
-        val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST) })
+    @Test fun anInvalidMacCannotWakeAndSaysHowToFixIt() = runTest {
+        val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST) }).also { it.transport.failure = IOException("asleep") }
         rig.model.wakeMAC = "not a mac"
-        rig.model.didBecomeActive()
-        assertFalse(rig.model.remoteControlsEnabled)
+        rig.model.didBecomeActive(); runCurrent()
+        rig.model.performRemoteAction { throw AssertionError("The TV is off") }
+        runCurrent()
+        assertEquals(CANNOT_REACH, rig.model.connectionProblem)
+        assertTrue(rig.wakes.isEmpty())
+    }
+}
+
+private const val CERTIFICATE_CHANGED = "The TV certificate changed. Review it in Connection Settings before reconnecting."
+private const val NOT_CONNECTED = "Soflick isn't connected to the TV. Open Connection Settings to connect."
+private const val WAKE_UNANSWERED = "Soflick woke the TV but couldn't connect. If the TV's IP address changed, update it in Connection Settings."
+private const val CANNOT_REACH = "Soflick can't reach the TV. Turn the TV on, or add its MAC address in Connection Settings so Soflick can wake it."
+
+/**
+ * Once a TV is saved the remote never falls back to setup: every press that cannot reach the TV says why
+ * and points at Connection Settings, instead of greying the remote out or failing silently.
+ */
+class ConnectionProblemTest {
+    private val mac = "02:11:22:33:44:55"
+    private val asleep = IOException("asleep")
+
+    @Test fun aTvCountsAsSetUpOnceConnectSavesItsAddressEvenWhileItIsOff() = runTest {
+        val fresh = Rig(backgroundScope).also { it.transport.failure = asleep }
+        assertFalse("A first launch has no TV to reconnect to", fresh.model.hasSavedTV)
+        fresh.model.connect(); runCurrent()
+        assertFalse(fresh.model.ready)
+        assertTrue("Turning the TV off must not undo setup", fresh.model.hasSavedTV)
+        val reopened = fresh.relaunch(backgroundScope)
+        reopened.model.didBecomeActive(); runCurrent()
+        assertTrue("Setup survives a relaunch with the TV off", reopened.model.hasSavedTV)
+        assertTrue("Demo needs no setup", Rig(backgroundScope, demo = true).model.hasSavedTV)
+    }
+
+    @Test fun aPressOnASleepingTvWithNoWakeAddressExplainsInsteadOfDoingNothing() = runTest {
+        val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST) }).also { it.transport.failure = asleep }
+        rig.model.didBecomeActive(); runCurrent()
+        assertTrue("A saved TV that is off keeps its remote pressable", rig.model.remoteControlsEnabled)
+        rig.model.performRemoteAction { throw AssertionError("The TV is off") }
+        runCurrent()
+        assertEquals(CANNOT_REACH, rig.model.connectionProblem)
+        assertTrue(rig.wakes.isEmpty())
+        rig.model.dismissConnectionProblem()
+        assertNull(rig.model.connectionProblem)
+    }
+
+    @Test fun aPressAfterDisconnectPointsBackToConnectionSettingsWithoutWaking() = runTest {
+        val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST); it.putString("wakeMAC.$HOST", mac) })
+        rig.model.didBecomeActive(); runCurrent()
+        rig.model.disconnect()
+        assertTrue(rig.model.remoteControlsEnabled)
+        rig.model.performRemoteAction { throw AssertionError("Disconnected") }
+        runCurrent()
+        assertEquals(NOT_CONNECTED, rig.model.connectionProblem)
+        assertTrue("Disconnect means the user opted out of waking the TV", rig.wakes.isEmpty())
+    }
+
+    @Test fun aWakeThatNeverConnectsBlamesTheAddressAndStopsWakingUntilTheAppReturns() = runTest {
+        val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST); it.putString("wakeMAC.$HOST", mac) })
+        rig.transport.failure = asleep
+        rig.model.didBecomeActive(); runCurrent()
+        rig.model.performRemoteAction { throw AssertionError("The press that wakes is consumed") }
+        runCurrent()
+        assertEquals(1, rig.wakes.size)
+        assertNull("A wake is worth a try before blaming anything", rig.model.connectionProblem)
+        advanceTimeBy(40_001); runCurrent()
+        rig.model.performRemoteAction { throw AssertionError("The TV never connected") }
+        runCurrent()
+        assertEquals("A TV that moved to a new address never answers a wake sent to the old one", WAKE_UNANSWERED, rig.model.connectionProblem)
+        assertEquals("Waking the same address again cannot help", 1, rig.wakes.size)
+        rig.model.dismissConnectionProblem()
+        rig.model.didEnterBackground(); rig.model.didBecomeActive(); runCurrent()
+        rig.model.performRemoteAction { }
+        runCurrent()
+        assertNull(rig.model.connectionProblem)
+        assertEquals("Returning to the app is a fresh attempt", 2, rig.wakes.size)
+    }
+
+    @Test fun aWakeThatConnectsLeavesNoProblemBehind() = runTest {
+        val rig = Rig(backgroundScope, prepare = { it.putString("tvHost", HOST); it.putString("wakeMAC.$HOST", mac) })
+        rig.transport.failure = asleep
+        rig.model.didBecomeActive(); runCurrent()
+        rig.model.performRemoteAction { }
+        runCurrent()
+        rig.transport.failure = null
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(rig.model.ready)
+        rig.transport.control.close(); rig.transport.pointer.close()
+        rig.transport.failure = asleep
+        runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        rig.model.performRemoteAction { }
+        runCurrent()
+        assertNull("The earlier wake was answered, so a later outage gets a fresh wake", rig.model.connectionProblem)
+        assertEquals(2, rig.wakes.size)
     }
 }
