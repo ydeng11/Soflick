@@ -87,3 +87,23 @@ import XCTest
         XCTAssertTrue(attempts.isEmpty)
     }
 }
+
+@MainActor final class VoiceCatalogTests: XCTestCase {
+    private let suite = "soflick-voice-catalog-" + UUID().uuidString
+    private lazy var defaults = UserDefaults(suiteName: suite)!
+
+    override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
+
+    func testDiscoveredAppsAndInputsAnswerSiriWhileTheTVIsOffAndTheAppIsClosed() {
+        defaults.set("192.168.240.9", forKey: "tvHost")
+        let first = RemoteModel(demo: false, defaults: defaults)
+        first.applyDiscoveredInputs(["devices": [["id": "HDMI_2", "label": "Apple TV"]]])
+        first.applyDiscoveredApps(["apps": [["id": "netflix", "title": "Netflix"], ["id": "com.webos.app.hdmi2", "title": "HDMI 2"]]])
+        let relaunched = RemoteModel(demo: false, defaults: defaults)
+        XCTAssertTrue(relaunched.installedApps.isEmpty, "The live list stays empty until the TV answers")
+        XCTAssertEqual(relaunched.voiceApps.map(\.id), ["netflix"])
+        XCTAssertEqual(relaunched.voiceApps.map(\.title), ["Netflix"])
+        XCTAssertEqual(relaunched.voiceInputs.map(\.id), ["HDMI_2"])
+        XCTAssertEqual(relaunched.voiceInputs.map(\.title), ["Apple TV"])
+    }
+}

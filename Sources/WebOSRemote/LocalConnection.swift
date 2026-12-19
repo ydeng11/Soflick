@@ -744,8 +744,22 @@ enum SecretStore {
             let apps = try InstalledApp.decodeCatalog(payload).filter { !inputApps.contains($0.id) }
             appLibrary.replaceApps(apps)
             defaults.set(appLibrary.favoriteIDs, forKey: favoritesKey)
+            saveAppCatalog()
             finishAppDiscovery(error: nil)
         } catch { finishAppDiscovery(error: error.localizedDescription) }
+    }
+    private func saveAppCatalog() {
+        if !demo { defaults.set(installedApps.map { [$0.id, $0.title] }, forKey: "appCatalog." + libraryHost) }
+    }
+    private func cachedCatalog(_ key: String) -> [[String]] {
+        (defaults.array(forKey: key + "." + libraryHost) as? [[String]] ?? []).filter { $0.count == 2 }
+    }
+    // Siri resolves "open Netflix" while the TV is off, so the last discovered lists persist per TV.
+    var voiceApps: [InstalledApp] {
+        installedApps.isEmpty ? cachedCatalog("appCatalog").map { InstalledApp(id: $0[0], title: $0[1]) } : installedApps
+    }
+    var voiceInputs: [TVInput] {
+        inputs.isEmpty ? cachedCatalog("inputCatalog").map { TVInput(id: $0[0], title: $0[1], connected: false) } : inputs
     }
     private func finishAppDiscovery(error: String?) {
         appsTimeout?.cancel()
@@ -774,10 +788,12 @@ enum SecretStore {
     func applyDiscoveredInputs(_ payload: [String: Any]) {
         do {
             inputs = try TVInput.decodeCatalog(payload)
+            if !demo { defaults.set(inputs.map { [$0.id, $0.title] }, forKey: "inputCatalog." + libraryHost) }
             if !installedApps.isEmpty {
                 let inputApps = Set(inputs.compactMap(\.appID))
                 appLibrary.replaceApps(installedApps.filter { !inputApps.contains($0.id) })
                 defaults.set(appLibrary.favoriteIDs, forKey: favoritesKey)
+                saveAppCatalog()
             }
             finishInputDiscovery(error: nil)
         } catch { finishInputDiscovery(error: error.localizedDescription) }
