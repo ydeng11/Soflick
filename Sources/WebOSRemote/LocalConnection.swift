@@ -749,7 +749,11 @@ enum SecretStore {
         } catch { finishAppDiscovery(error: error.localizedDescription) }
     }
     private func saveAppCatalog() {
-        if !demo { defaults.set(installedApps.map { [$0.id, $0.title] }, forKey: "appCatalog." + libraryHost) }
+        guard !demo else { return }
+        let key = "appCatalog." + libraryHost, apps = installedApps.map { [$0.id, $0.title] }
+        guard defaults.array(forKey: key) as? [[String]] != apps else { return }
+        defaults.set(apps, forKey: key)
+        SoflickShortcuts.updateAppShortcutParameters()
     }
     private func cachedCatalog(_ key: String) -> [[String]] {
         (defaults.array(forKey: key + "." + libraryHost) as? [[String]] ?? []).filter { $0.count == 2 }
