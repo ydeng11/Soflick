@@ -7,7 +7,7 @@ extension RemoteError: CustomLocalizedStringResourceConvertible {
 enum VolumeDirection: String, AppEnum {
     case up, down
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Volume Direction"
-    static var caseDisplayRepresentations: [VolumeDirection: DisplayRepresentation] = [.up: "up", .down: "down"]
+    static var caseDisplayRepresentations: [VolumeDirection: DisplayRepresentation] = [.up: "Volume Up", .down: "Volume Down"]
 }
 
 enum MuteChoice: String, AppEnum {
@@ -92,7 +92,7 @@ struct TurnOffTVIntent: AppIntent {
     static var title: LocalizedStringResource = "Turn Off TV"
     static var openAppWhenRun = false
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        try await requestConfirmation()
+        try await requestConfirmation(result: .result(dialog: "Turn off the TV?"), confirmationActionName: .turnOff)
         try await RemoteModel.shared.perform(.turnOff)
         return .result(dialog: "Turning off the TV.")
     }
@@ -104,7 +104,7 @@ struct ChangeVolumeIntent: AppIntent {
     @Parameter(title: "Direction") var direction: VolumeDirection
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         try await RemoteModel.shared.perform(.volumeStep(up: direction == .up))
-        return .result(dialog: "Volume \(direction.rawValue).")
+        return .result(dialog: direction == .up ? "Volume up." : "Volume down.")
     }
 }
 
@@ -162,9 +162,13 @@ struct PressRemoteKeyIntent: AppIntent {
     static var title: LocalizedStringResource = "Press Remote Key"
     static var openAppWhenRun = false
     @Parameter(title: "Key") var key: RemoteKey
+    private static func keyName(_ key: RemoteKey) -> String {
+        RemoteKey.caseDisplayRepresentations[key].map { String(localized: $0.title) } ?? key.rawValue
+    }
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         try await RemoteModel.shared.perform(.press(key.button))
-        return .result(dialog: "Pressed.")
+        let name = Self.keyName(key)
+        return .result(dialog: "Pressed \(name).")
     }
 }
 
@@ -174,7 +178,7 @@ struct SoflickShortcuts: AppShortcutsProvider {
                     shortTitle: "Turn On TV", systemImageName: "power")
         AppShortcut(intent: TurnOffTVIntent(), phrases: ["Turn off the TV with \(.applicationName)"],
                     shortTitle: "Turn Off TV", systemImageName: "power.circle")
-        AppShortcut(intent: ChangeVolumeIntent(), phrases: ["Turn \(\.$direction) the TV volume with \(.applicationName)"],
+        AppShortcut(intent: ChangeVolumeIntent(), phrases: ["Turn the TV \(\.$direction) with \(.applicationName)"],
                     shortTitle: "Change Volume", systemImageName: "speaker.wave.2")
         AppShortcut(intent: SetVolumeIntent(), phrases: ["Set the TV volume with \(.applicationName)"],
                     shortTitle: "Set Volume", systemImageName: "speaker.wave.3")
