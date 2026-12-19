@@ -1,4 +1,5 @@
 import XCTest
+import Security
 @testable import WebOSRemote
 
 @MainActor final class VoiceCommandTests: XCTestCase {
@@ -7,8 +8,16 @@ import XCTest
     private var attempts: [URL] = []
     private var wakeHosts: [String] = []
     private var packets: [Data] = []
+    private let pairedHost = "192.168.240.3"
 
-    override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suite)
+        // SecretStore has no delete, and a leftover key would let a later run connect where it expects a refusal.
+        for account in ["pairing:", "certificate:"] {
+            SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.ihelio.webosremote",
+                           kSecAttrAccount as String: account + pairedHost] as CFDictionary)
+        }
+    }
 
     private func makeModel(demo: Bool = false) -> RemoteModel {
         RemoteModel(demo: demo, defaults: defaults, sendWake: { tv, packet in
@@ -24,7 +33,8 @@ import XCTest
         do {
             try await model.perform(command)
             XCTFail(message, file: file, line: line)
-        } catch { }
+        } catch is RemoteError {
+        } catch { XCTFail("Siri speaks a RemoteError's reason; got \(error)", file: file, line: line) }
     }
 
     func testDisconnectStaysInForceForSpokenCommands() async {
@@ -49,7 +59,7 @@ import XCTest
     }
 
     func testUnreachableTVFailsFastWithoutLeavingTheAppDisconnected() async throws {
-        let host = "192.168.240.3"
+        let host = pairedHost
         try SecretStore.save("test-key", as: "pairing:" + host)
         try SecretStore.save("AA:BB", as: "certificate:" + host)
         defaults.set(host, forKey: "tvHost")
