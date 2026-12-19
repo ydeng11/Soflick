@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main struct WebOSRemoteApp: App {
-    @StateObject private var model = RemoteModel()
+    @StateObject private var model = RemoteModel.shared
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {

@@ -1,0 +1,89 @@
+import XCTest
+@testable import WebOSRemote
+
+@MainActor final class VoiceCommandTests: XCTestCase {
+    private let suite = "soflick-voice-" + UUID().uuidString
+    private lazy var defaults = UserDefaults(suiteName: suite)!
+    private var attempts: [URL] = []
+    private var wakeHosts: [String] = []
+    private var packets: [Data] = []
+
+    override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
+
+    private func makeModel(demo: Bool = false) -> RemoteModel {
+        RemoteModel(demo: demo, defaults: defaults, sendWake: { tv, packet in
+            self.wakeHosts.append(tv.host)
+            self.packets.append(packet.data)
+        }, makeSocket: { session, destination in
+            self.attempts.append(destination)
+            return session.webSocketTask(with: URL(string: "wss://127.0.0.1:1/")!)
+        })
+    }
+
+    private func assertThrows(_ command: TVCommand, on model: RemoteModel, _ message: String, file: StaticString = #filePath, line: UInt = #line) async {
+        do {
+            try await model.perform(command)
+            XCTFail(message, file: file, line: line)
+        } catch { }
+    }
+
+    func testDisconnectStaysInForceForSpokenCommands() async {
+        defaults.set("192.168.240.1", forKey: "tvHost")
+        let model = makeModel()
+        model.disconnect()
+        await assertThrows(.setMute(true), on: model, "A spoken command must not undo the user's Disconnect")
+        XCTAssertTrue(attempts.isEmpty)
+    }
+
+    func testNoPairingKeyMeansNoConnectionAttemptAndNoPromptOnTheTV() async {
+        defaults.set("192.168.240.2", forKey: "tvHost")
+        let model = makeModel()
+        await assertThrows(.turnOff, on: model, "Without a saved key the TV would show a pairing prompt nobody can see")
+        XCTAssertTrue(attempts.isEmpty)
+    }
+
+    func testUnsetTVNeverConnects() async {
+        let model = makeModel()
+        await assertThrows(.volumeStep(up: true), on: model, "The sample address was never set up")
+        XCTAssertTrue(attempts.isEmpty)
+    }
+
+    func testUnreachableTVFailsFastWithoutLeavingTheAppDisconnected() async throws {
+        let host = "192.168.240.3"
+        try SecretStore.save("test-key", as: "pairing:" + host)
+        try SecretStore.save("AA:BB", as: "certificate:" + host)
+        defaults.set(host, forKey: "tvHost")
+        let model = makeModel()
+        let started = Date()
+        await assertThrows(.setVolume(20), on: model, "A TV that never answers must not report success")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10.5)
+        XCTAssertEqual(attempts.map(\.host), [host])
+        XCTAssertFalse(model.connecting, "A failed background command must not leave a connection attempt running")
+        XCTAssertFalse(defaults.bool(forKey: "tvReconnectPaused"), "One failed command must not stop the app reconnecting later")
+    }
+
+    func testWakeSendsToTheSavedAddressesWithoutOpeningAConnection() async throws {
+        let host = "192.168.240.4"
+        defaults.set(host, forKey: "tvHost")
+        let model = makeModel()
+        model.wakeMAC = "02:11:22:33:44:55"
+        try await model.perform(.wake)
+        XCTAssertEqual(wakeHosts, [host])
+        XCTAssertEqual(packets, [try XCTUnwrap(WakePacket("02:11:22:33:44:55")).data])
+        XCTAssertTrue(attempts.isEmpty, "Turning on a TV that is off has nothing to connect to")
+    }
+
+    func testWakeWithoutAKnownAddressTellsSiriWhy() async {
+        defaults.set("192.168.240.5", forKey: "tvHost")
+        let model = makeModel()
+        await assertThrows(.wake, on: model, "No MAC means nothing was sent")
+        XCTAssertTrue(wakeHosts.isEmpty)
+    }
+
+    func testDemoOnlyLeavesANotice() async throws {
+        let model = makeModel(demo: true)
+        try await model.perform(.setMute(true))
+        XCTAssertTrue(model.notice.hasPrefix("Demo:"))
+        XCTAssertTrue(attempts.isEmpty)
+    }
+}
