@@ -55,4 +55,17 @@ Custom app keyboards may not report native focus. In particular, YouTube search 
 - Check app/field changes and a disconnect during typing.
 - Test custom search keyboards separately and record the TV model, firmware, app version and visible outcome.
 
-Soflick does not implement automatic TV discovery, Siri shortcuts, lock-screen controls or a keyboard popup while the app is closed.
+Soflick does not implement automatic TV discovery, lock-screen controls or a keyboard popup while the app is closed.
+
+## Siri
+
+Only a physical iPhone and TV can show these. Pair the TV in the app once, then force-quit Soflick and lock the phone for each check.
+
+- Say "Turn on the TV with Soflick" with the TV in standby, and confirm it wakes. Repeat after connecting once, since the wake address is learned from the TV.
+- Say "Turn off the TV with Soflick", confirm Siri asks first, and confirm the TV turns off.
+- With the TV on, say "Turn up the TV volume with Soflick", "Set the TV volume with Soflick" (answer with a level) and "Mute the TV sound with Soflick", then "Pause the TV with Soflick" during a video.
+- Say "Open YouTube with Soflick" and "Switch to HDMI 2 with Soflick" while the TV is off or the app has never connected since install, and confirm the names resolve from the saved lists.
+- Tap Disconnect in the app, say a command, and confirm Siri reports the TV is disconnected instead of reconnecting.
+- Say a command with the TV unplugged and confirm Siri answers within about ten seconds.
+- Check that Soflick shows no connection afterwards, so a spoken command leaves nothing open in the background.
+

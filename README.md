@@ -15,6 +15,7 @@ A native iPhone and Android remote for LG webOS TVs, built with SwiftUI and Jetp
 - Search and launch installed apps; choose and reorder favorites for each TV.
 - List and switch HDMI and other external inputs.
 - Type into supported TV fields with the phone keyboard, including Simplified Chinese Pinyin.
+- Control the TV by voice on iPhone through Siri and the Shortcuts app, without opening Soflick or unlocking the phone: "Turn on the TV with Soflick", "Open YouTube with Soflick", "Set the TV volume with Soflick".
 - Dark interface and a matching graphite remote icon.
 
 The keyboard opens when the TV reports a focused native text field. Committed edits stream to the TV; unfinished IME composition stays on the phone. Go / Return waits for pending edit acknowledgements, sends Enter once, and closes typing.
@@ -85,7 +86,7 @@ Evidence lands in `.planning/verification/<output name>/` (default `ios-tv-integ
 
 Soflick uses the TV's local SSAP WebSocket and pointer services. Pairing credentials and the TV certificate fingerprint are stored in device-only Keychain items on iPhone. On Android, they are encrypted with a key that stays in the Android Keystore, and they are excluded from backups. A changed TV certificate requires explicit approval and fresh pairing. Soflick reconnects to the saved TV when you open the app or return to it. It retries a dropped connection while you use the remote. Choosing **Disconnect** pauses automatic connections until you choose **Connect to TV**.
 
-Text input depends on the TV app reporting a native editable field. Custom keyboards, including some YouTube search interfaces, may not support this flow. Automatic discovery, Siri integration and lock-screen controls are not implemented. Hardware behavior varies by TV, firmware and app; simulator results do not establish compatibility with every device.
+Text input depends on the TV app reporting a native editable field. Custom keyboards, including some YouTube search interfaces, may not support this flow. Siri commands need the TV paired once in the app; Android has no voice control yet. Automatic discovery and lock-screen controls are not implemented. Hardware behavior varies by TV, firmware and app; simulator results do not establish compatibility with every device.
 
 See [connection and device validation](docs/device-validation.md) for setup, certificate handling and a hardware checklist. Legacy companion transport code remains in the core module, but the normal UI uses native TV input and does not require a TV helper app.
 
