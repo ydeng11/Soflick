@@ -1,6 +1,5 @@
 import Foundation
 
-/// One remote action a voice request can ask for, independent of how it reaches the TV.
 public enum TVCommand: Equatable {
     case wake
     case turnOff
@@ -27,9 +26,10 @@ public enum TVCommand: Equatable {
         }
     }
 
-    /// One remote volume step is barely audible, so a spoken step sends several.
+    private static let pressesPerSpokenVolumeStep = 5
+
     public var repeats: Int {
-        if case .volumeStep = self { return 5 }
+        if case .volumeStep = self { return Self.pressesPerSpokenVolumeStep }
         return 1
     }
 }

@@ -55,7 +55,7 @@ struct TVAppEntity: AppEntity {
 
 struct TVAppQuery: EntityStringQuery {
     private func apps() async -> [TVAppEntity] {
-        await MainActor.run { RemoteModel.shared.voiceApps.map { TVAppEntity(id: $0.id, title: $0.title) } }
+        await MainActor.run { RemoteModel.shared.lastKnownApps.map { TVAppEntity(id: $0.id, title: $0.title) } }
     }
     func entities(for identifiers: [String]) async throws -> [TVAppEntity] { await apps().filter { identifiers.contains($0.id) } }
     func entities(matching string: String) async throws -> [TVAppEntity] { await apps().filter { $0.title.localizedStandardContains(string) } }
@@ -72,7 +72,7 @@ struct TVInputEntity: AppEntity {
 
 struct TVInputQuery: EntityStringQuery {
     private func inputs() async -> [TVInputEntity] {
-        await MainActor.run { RemoteModel.shared.voiceInputs.map { TVInputEntity(id: $0.id, title: $0.title) } }
+        await MainActor.run { RemoteModel.shared.lastKnownInputs.map { TVInputEntity(id: $0.id, title: $0.title) } }
     }
     func entities(for identifiers: [String]) async throws -> [TVInputEntity] { await inputs().filter { identifiers.contains($0.id) } }
     func entities(matching string: String) async throws -> [TVInputEntity] { await inputs().filter { $0.title.localizedStandardContains(string) } }

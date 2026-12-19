@@ -62,7 +62,6 @@ enum SecretStore {
 }
 
 @MainActor final class RemoteModel: ObservableObject {
-    /// The app and Siri intents share one connection owner.
     static let shared = RemoteModel()
 
     @Published var host = "10.0.0.9" {
@@ -326,7 +325,7 @@ enum SecretStore {
         session?.invalidateAndCancel()
         control = nil; pointer = nil; session = nil; endpoint = nil
         resetPlaybackRequest()
-        for id in Array(voiceReplies.keys) { finishVoiceReply(id, error: RemoteError.message("The TV connection ended.")) }
+        for id in Array(voiceReplies.keys) { resumeVoiceCaller(id, error: RemoteError.message("The TV connection ended.")) }
         ready = demo; connecting = false; pending.removeAll()
         status = demo ? "Demo • no TV connection" : "Not connected"
     }
@@ -482,7 +481,7 @@ enum SecretStore {
                     if !rejected { applyForegroundApp(payload) }
                     continue
                 }
-                finishVoiceReply(id, error: rejected ? RemoteError.message("The TV rejected the command.") : nil)
+                resumeVoiceCaller(id, error: rejected ? RemoteError.message("The TV rejected the command.") : nil)
                 guard let purpose = pending.removeValue(forKey: id) else { continue }
                 if id == playbackRequestID {
                     resetPlaybackRequest()
@@ -758,11 +757,10 @@ enum SecretStore {
     private func cachedCatalog(_ key: String) -> [[String]] {
         (defaults.array(forKey: key + "." + libraryHost) as? [[String]] ?? []).filter { $0.count == 2 }
     }
-    // Siri resolves "open Netflix" while the TV is off, so the last discovered lists persist per TV.
-    var voiceApps: [InstalledApp] {
+    var lastKnownApps: [InstalledApp] {
         installedApps.isEmpty ? cachedCatalog("appCatalog").map { InstalledApp(id: $0[0], title: $0[1]) } : installedApps
     }
-    var voiceInputs: [TVInput] {
+    var lastKnownInputs: [TVInput] {
         inputs.isEmpty ? cachedCatalog("inputCatalog").map { TVInput(id: $0[0], title: $0[1], connected: false) } : inputs
     }
     private func finishAppDiscovery(error: String?) {
@@ -1044,24 +1042,22 @@ extension RemoteModel {
             let timeout = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 guard !Task.isCancelled else { return }
-                self?.finishVoiceReply(id, error: RemoteError.message("The TV did not answer."))
+                self?.resumeVoiceCaller(id, error: RemoteError.message("The TV did not answer."))
             }
             voiceReplies[id] = (continuation, timeout)
             Task { [weak self] in
                 do { try await self?.request(uri, payload: payload, purpose: purpose, id: id) }
-                catch { self?.pending.removeValue(forKey: id); self?.finishVoiceReply(id, error: error) }
+                catch { self?.pending.removeValue(forKey: id); self?.resumeVoiceCaller(id, error: error) }
             }
         }
     }
-    // The pending label stays so the listen loop's usual handling of the reply still runs.
-    private func finishVoiceReply(_ id: String, error: Error?) {
+    private func resumeVoiceCaller(_ id: String, error: Error?) {
         guard let reply = voiceReplies.removeValue(forKey: id) else { return }
         reply.timeout.cancel()
         if let error { reply.continuation.resume(throwing: error) }
         else { reply.continuation.resume() }
     }
 
-    /// Runs one spoken command without the app on screen. The connection it opens lasts only as long as the command.
     func perform(_ command: TVCommand) async throws {
         if demo { notice = "Demo: \(command)"; return }
         if command == .wake { try wakeSavedTV(); return }
@@ -1104,7 +1100,10 @@ extension RemoteModel {
         guard sent else { throw RemoteError.message("Soflick couldn't send the wake signal. Check your Wi-Fi.") }
     }
 
-    // A voice command may reconnect silently, but never opens a pairing prompt the user could not see.
+    private var hasSavedPairing: Bool {
+        SecretStore.read("certificate:" + host) != nil && SecretStore.read("pairing:" + host) != nil
+    }
+
     private func connectForVoice() async throws {
         if ready { return }
         guard defaults.string(forKey: "tvHost") == host, (try? TVEndpoint(host)) != nil else {
@@ -1113,7 +1112,7 @@ extension RemoteModel {
         guard !defaults.bool(forKey: "tvReconnectPaused") else {
             throw RemoteError.message("Soflick is disconnected from the TV. Open the app and tap Connect.")
         }
-        guard certificate == nil, SecretStore.read("certificate:" + host) != nil, SecretStore.read("pairing:" + host) != nil else {
+        guard certificate == nil, hasSavedPairing else {
             throw RemoteError.message("Pair Soflick with the TV in the app first.")
         }
         if !connecting { connect() }

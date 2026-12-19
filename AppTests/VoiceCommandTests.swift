@@ -12,7 +12,6 @@ import Security
 
     override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
-        // SecretStore has no delete, and a leftover key would let a later run connect where it expects a refusal.
         for account in ["pairing:", "certificate:"] {
             SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.ihelio.webosremote",
                            kSecAttrAccount as String: account + pairedHost] as CFDictionary)
@@ -111,9 +110,9 @@ import Security
         first.applyDiscoveredApps(["apps": [["id": "netflix", "title": "Netflix"], ["id": "com.webos.app.hdmi2", "title": "HDMI 2"]]])
         let relaunched = RemoteModel(demo: false, defaults: defaults)
         XCTAssertTrue(relaunched.installedApps.isEmpty, "The live list stays empty until the TV answers")
-        XCTAssertEqual(relaunched.voiceApps.map(\.id), ["netflix"])
-        XCTAssertEqual(relaunched.voiceApps.map(\.title), ["Netflix"])
-        XCTAssertEqual(relaunched.voiceInputs.map(\.id), ["HDMI_2"])
-        XCTAssertEqual(relaunched.voiceInputs.map(\.title), ["Apple TV"])
+        XCTAssertEqual(relaunched.lastKnownApps.map(\.id), ["netflix"])
+        XCTAssertEqual(relaunched.lastKnownApps.map(\.title), ["Netflix"])
+        XCTAssertEqual(relaunched.lastKnownInputs.map(\.id), ["HDMI_2"])
+        XCTAssertEqual(relaunched.lastKnownInputs.map(\.title), ["Apple TV"])
     }
 }
