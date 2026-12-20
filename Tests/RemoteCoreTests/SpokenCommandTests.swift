@@ -36,6 +36,15 @@ final class SpokenCommandTests: XCTestCase {
         assertParses(["turn on the TV", "tv on", "开电视", "打开电视", "开机"], to: .wake, "\"打开\" is also the launch verb, but the TV is not an app")
     }
 
+    func testPowerAndSoundPhrasesBeatAnAppWhoseTitleContainsTheSameWords() {
+        let apps = self.apps + [InstalledApp(id: "livetv", title: "直播电视"), InstalledApp(id: "voice.show", title: "中国好声音")]
+        let parse = { SpokenCommand.parse($0, apps: apps, inputs: self.inputs) }
+        XCTAssertEqual(parse("打开电视"), .wake, "Wake must stay above .launch in rules: 打开 is also the launch verb, and 直播电视 contains 电视")
+        XCTAssertEqual(parse("开电视"), .wake, "开 is a launch verb too")
+        XCTAssertEqual(parse("打开声音"), .setMute(false), "Unmute must stay above .launch: 中国好声音 contains 声音")
+        XCTAssertEqual(parse("打开直播电视"), .launch(appID: "livetv"), "Saying the app's whole title still opens it")
+    }
+
     func testSetVolumeReadsDigitsAndChineseNumerals() {
         XCTAssertEqual(parse("set the volume to 20"), .setVolume(20))
         XCTAssertEqual(parse("音量调到20"), .setVolume(20))
