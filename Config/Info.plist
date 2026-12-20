@@ -14,6 +14,8 @@
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 <key>NSLocalNetworkUsageDescription</key><string>Connect directly to your LG TV for remote controls and committed keyboard text.</string>
+<key>NSMicrophoneUsageDescription</key><string>Listen for a spoken TV command such as “open Jellyfin” or “音量调到20”.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Turn what you say into a TV command. Soflick sends only the recognised text to your TV.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>ITSAppUsesNonExemptEncryption</key><false/>
 </dict></plist>
