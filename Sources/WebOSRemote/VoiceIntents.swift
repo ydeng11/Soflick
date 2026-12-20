@@ -174,23 +174,24 @@ struct PressRemoteKeyIntent: AppIntent {
 
 struct SoflickShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: TurnOnTVIntent(), phrases: ["Turn on the TV with \(.applicationName)", "Wake the TV with \(.applicationName)"],
+        AppShortcut(intent: TurnOnTVIntent(), phrases: ["Turn on the TV with \(.applicationName)", "Turn on the TV via \(.applicationName)",
+                                                        "Wake the TV with \(.applicationName)", "Wake the TV via \(.applicationName)"],
                     shortTitle: "Turn On TV", systemImageName: "power")
-        AppShortcut(intent: TurnOffTVIntent(), phrases: ["Turn off the TV with \(.applicationName)"],
+        AppShortcut(intent: TurnOffTVIntent(), phrases: ["Turn off the TV with \(.applicationName)", "Turn off the TV via \(.applicationName)"],
                     shortTitle: "Turn Off TV", systemImageName: "power.circle")
-        AppShortcut(intent: ChangeVolumeIntent(), phrases: ["Turn the TV \(\.$direction) with \(.applicationName)"],
+        AppShortcut(intent: ChangeVolumeIntent(), phrases: ["Turn the TV \(\.$direction) with \(.applicationName)", "Turn the TV \(\.$direction) via \(.applicationName)"],
                     shortTitle: "Change Volume", systemImageName: "speaker.wave.2")
-        AppShortcut(intent: SetVolumeIntent(), phrases: ["Set the TV volume with \(.applicationName)"],
+        AppShortcut(intent: SetVolumeIntent(), phrases: ["Set the TV volume with \(.applicationName)", "Set the TV volume via \(.applicationName)"],
                     shortTitle: "Set Volume", systemImageName: "speaker.wave.3")
-        AppShortcut(intent: MuteTVIntent(), phrases: ["\(\.$choice) the TV sound with \(.applicationName)"],
+        AppShortcut(intent: MuteTVIntent(), phrases: ["\(\.$choice) the TV sound with \(.applicationName)", "\(\.$choice) the TV sound via \(.applicationName)"],
                     shortTitle: "Mute", systemImageName: "speaker.slash")
-        AppShortcut(intent: PlayPauseIntent(), phrases: ["\(\.$choice) the TV with \(.applicationName)"],
+        AppShortcut(intent: PlayPauseIntent(), phrases: ["\(\.$choice) the TV with \(.applicationName)", "\(\.$choice) the TV via \(.applicationName)"],
                     shortTitle: "Play or Pause", systemImageName: "playpause")
-        AppShortcut(intent: OpenTVAppIntent(), phrases: ["Open \(\.$app) with \(.applicationName)"],
+        AppShortcut(intent: OpenTVAppIntent(), phrases: ["Open \(\.$app) with \(.applicationName)", "Open \(\.$app) via \(.applicationName)"],
                     shortTitle: "Open TV App", systemImageName: "square.grid.2x2")
-        AppShortcut(intent: SwitchTVInputIntent(), phrases: ["Switch to \(\.$input) with \(.applicationName)"],
+        AppShortcut(intent: SwitchTVInputIntent(), phrases: ["Switch to \(\.$input) with \(.applicationName)", "Switch to \(\.$input) via \(.applicationName)"],
                     shortTitle: "Switch Input", systemImageName: "rectangle.connected.to.line.below")
-        AppShortcut(intent: PressRemoteKeyIntent(), phrases: ["Press \(\.$key) with \(.applicationName)"],
+        AppShortcut(intent: PressRemoteKeyIntent(), phrases: ["Press \(\.$key) with \(.applicationName)", "Press \(\.$key) via \(.applicationName)"],
                     shortTitle: "Press Key", systemImageName: "circle.grid.cross")
     }
 }
