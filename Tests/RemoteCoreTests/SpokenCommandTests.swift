@@ -109,6 +109,19 @@ final class SpokenCommandTests: XCTestCase {
         assertParses(["fast forward", "快进"], to: .press(.fastForward), "Fast-forward key")
     }
 
+    func testSwitchToAnAppNameOpensItBecausePeopleSayItThatWay() {
+        XCTAssertEqual(parse("切换到Netflix"), .launch(appID: "netflix"))
+        XCTAssertEqual(parse("switch to YouTube"), .launch(appID: "youtube.leanback.v4"))
+        XCTAssertEqual(parse("切换到HDMI 1"), .switchInput(id: "HDMI_1"), "An input still wins when the name is an input")
+    }
+
+    func testTrailingMandarinParticlesAndPlaybackWordsStillMatch() {
+        XCTAssertEqual(parse("暂停一下"), .playback(.pause), "\"一下\" softens a request and changes nothing")
+        XCTAssertEqual(parse("音量调到20吧"), .setVolume(20))
+        XCTAssertEqual(parse("暂停播放"), .playback(.pause))
+        XCTAssertEqual(parse("继续播放"), .playback(.play))
+    }
+
     func testFillerWordsAndPunctuationAreIgnored() {
         XCTAssertEqual(parse("Please open Netflix."), .launch(appID: "netflix"))
         XCTAssertEqual(parse("hey open netflix please"), .launch(appID: "netflix"))
