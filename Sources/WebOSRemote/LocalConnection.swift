@@ -1060,16 +1060,28 @@ extension RemoteModel {
         else { reply.continuation.resume() }
     }
 
-    var spokenNames: [String] { [] }
+    private static let speechHintLimit = 100
+
+    var spokenNames: [String] {
+        let apps = lastKnownApps.filter { $0.title != $0.id }
+        let favorites = appLibrary.favoriteIDs.compactMap { id in apps.first { $0.id == id }?.title }
+        var seen = Set<String>()
+        return Array((lastKnownInputs.map(\.title) + favorites + apps.map(\.title)).filter { seen.insert($0).inserted }.prefix(Self.speechHintLimit))
+    }
 
     func runSpoken(_ transcript: String) async {
         notice = "“\(transcript)”"
         guard let command = SpokenCommand.parse(transcript, apps: lastKnownApps, inputs: lastKnownInputs) else {
             notice = "Didn’t understand “\(transcript)”"; return
         }
-        if command == .turnOff { confirmTurnOff = true; return }
-        do { try await perform(command) }
-        catch { notice = "“\(transcript)”: \(error.localizedDescription)" }
+        switch command {
+        case .wake: performRemoteAction {}
+        case .turnOff:
+            if ready { confirmTurnOff = true } else { notice = "“\(transcript)”: Soflick isn’t connected to the TV." }
+        default:
+            do { try await perform(command) }
+            catch { notice = "“\(transcript)”: \(error.localizedDescription)" }
+        }
     }
 
     func perform(_ command: TVCommand) async throws {

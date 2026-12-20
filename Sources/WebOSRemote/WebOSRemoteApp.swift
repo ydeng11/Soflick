@@ -180,8 +180,7 @@ struct RemoteView: View {
         }
     }
     private func startListening() {
-        let names = model.lastKnownApps.map(\.title) + model.lastKnownInputs.map(\.title)
-        speech.start(names: names, onFinish: { text in Task { await model.runSpoken(text) } }, onError: { model.notice = $0 })
+        speech.start(names: model.spokenNames, onFinish: { text in Task { await model.runSpoken(text) } }, onError: { model.notice = $0 })
     }
     private func listeningCard(heard: String) -> some View {
         ZStack(alignment: .top) {
