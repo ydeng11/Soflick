@@ -94,8 +94,6 @@ public enum SpokenCommand {
         return name.isEmpty ? nil : name
     }
 
-    // MARK: Volume level
-
     private static let digits: [Character: Int] = ["零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9]
     private static let levelFillers = ["设置为", "设置成", "调到", "调至", "调成", "设为", "设置", "设", "调", "到", "为", "成", "是", "在", "set", "to", "at", "is", "level"]
 
@@ -126,13 +124,10 @@ public enum SpokenCommand {
         return total + current
     }
 
-    // MARK: Names
-
     private static func key(_ text: String) -> String {
         text.lowercased().folding(options: .diacriticInsensitive, locale: nil).filter { $0.isLetter || $0.isNumber }
     }
 
-    /// 1 equal, 2 title starts with the spoken name, 3 title contains it, 4 the spoken text contains a title of 3+ characters.
     private static func tier(_ spoken: String, _ title: String) -> Int? {
         if title == spoken { return 1 }
         if title.hasPrefix(spoken) { return 2 }

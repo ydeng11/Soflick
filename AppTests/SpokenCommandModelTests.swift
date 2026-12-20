@@ -5,8 +5,20 @@ import XCTest
     private let suite = "soflick-spoken-" + UUID().uuidString
     private lazy var defaults = UserDefaults(suiteName: suite)!
     private lazy var model = RemoteModel(demo: true, defaults: defaults)
+    private let host = "192.168.240.11"
+    private var wakeHosts: [String] = []
+    private var attempts: [URL] = []
 
     override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
+
+    private func liveModel() -> RemoteModel {
+        defaults.set(host, forKey: "tvHost")
+        return RemoteModel(demo: false, defaults: defaults, sendWake: { tv, _ in self.wakeHosts.append(tv.host) },
+                           makeSocket: { session, destination in
+                               self.attempts.append(destination)
+                               return session.webSocketTask(with: URL(string: "wss://127.0.0.1:1/")!)
+                           })
+    }
 
     func testSpokenAppNameLaunchesIt() async {
         await model.runSpoken("open Jellyfin")
@@ -28,22 +40,10 @@ import XCTest
         XCTAssertFalse(model.confirmTurnOff)
     }
 
-    func testRecognisedCommandAlsoShowsWhatWasHeard() async {
+    func testRecognizedCommandAlsoShowsWhatWasHeard() async {
         await model.runSpoken("音量调到20")
         XCTAssertTrue(model.notice.hasPrefix("Demo:"))
         XCTAssertTrue(model.notice.contains("20"))
-    }
-
-    private let host = "192.168.240.11"
-    private var wakeHosts: [String] = []
-    private var attempts: [URL] = []
-    private func liveModel() -> RemoteModel {
-        defaults.set(host, forKey: "tvHost")
-        return RemoteModel(demo: false, defaults: defaults, sendWake: { tv, _ in self.wakeHosts.append(tv.host) },
-                           makeSocket: { session, destination in
-                               self.attempts.append(destination)
-                               return session.webSocketTask(with: URL(string: "wss://127.0.0.1:1/")!)
-                           })
     }
 
     func testTurnOnTheTVTakesThePowerButtonPathSoTheOpenRemoteReconnectsAfterWaking() async {
