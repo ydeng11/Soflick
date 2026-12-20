@@ -116,3 +116,19 @@ import Security
         XCTAssertEqual(relaunched.lastKnownInputs.map(\.title), ["Apple TV"])
     }
 }
+
+final class SiriPhraseTests: XCTestCase {
+    func testEveryCommandAcceptsViaSoflickBecauseSiriOtherwiseOpensTheAppStore() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "extract", withExtension: "actionsdata", subdirectory: "Metadata.appintents"))
+        let metadata = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let shortcuts = try XCTUnwrap(metadata["autoShortcuts"] as? [[String: Any]])
+        XCTAssertFalse(shortcuts.isEmpty)
+        for shortcut in shortcuts {
+            let phrases = (shortcut["phraseTemplates"] as? [[String: Any]] ?? []).compactMap { $0["key"] as? String }
+            for phrase in phrases where phrase.hasSuffix(" with ${applicationName}") {
+                let via = phrase.replacingOccurrences(of: " with ${applicationName}", with: " via ${applicationName}")
+                XCTAssertTrue(phrases.contains(via), "\(shortcut["actionIdentifier"] ?? "?") has no \"\(via)\"")
+            }
+        }
+    }
+}
