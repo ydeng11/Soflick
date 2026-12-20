@@ -196,6 +196,8 @@ enum SecretStore {
     private var sequence = 0
     private var attempt = UUID()
     @Published private(set) var choosePlayback = false
+    /// A spoken "turn off" waits for the same confirmation as the power button.
+    @Published var confirmTurnOff = false
     @Published private var playbackRequestID: String?
     var playbackBusy: Bool { playbackRequestID != nil }
     private var playbackTimeout: Task<Void, Never>?
@@ -1056,6 +1058,16 @@ extension RemoteModel {
         reply.timeout.cancel()
         if let error { reply.continuation.resume(throwing: error) }
         else { reply.continuation.resume() }
+    }
+
+    func runSpoken(_ transcript: String) async {
+        notice = "“\(transcript)”"
+        guard let command = SpokenCommand.parse(transcript, apps: lastKnownApps, inputs: lastKnownInputs) else {
+            notice = "Didn’t understand “\(transcript)”"; return
+        }
+        if command == .turnOff { confirmTurnOff = true; return }
+        do { try await perform(command) }
+        catch { notice = "“\(transcript)”: \(error.localizedDescription)" }
     }
 
     func perform(_ command: TVCommand) async throws {
