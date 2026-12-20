@@ -164,7 +164,7 @@ struct RemoteView: View {
             }
             .onReceive(model.$choosePlayback) { playbackChoicesPresented = $0 }
             .onReceive(model.$confirmTurnOff) { if $0 { powerOffPresented = true; model.confirmTurnOff = false } }
-            .onChange(of: scenePhase) { if $0 != .active { speech.cancel() } }
+            .onChange(of: scenePhase) { if $0 == .background { speech.cancel() } }
             .onChange(of: speech.language) { _ in if speech.state != .idle { startListening() } }
             .onAppear { if !model.hasSavedTV { sheet = .connection } }
             .alert("TV not connected", isPresented: Binding(get: { model.connectionProblem != nil },
