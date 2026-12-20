@@ -50,7 +50,7 @@ public enum SpokenCommand {
         .input,
         .launch,
         .fixed(.playback(.pause), .exactly, ["pause", "暂停", "暂停播放"]),
-        .fixed(.playback(.play), .exactly, ["play", "resume", "continue", "播放", "继续", "继续播放"]),
+        .fixed(.playback(.play), .exactly, ["play", "resume", "continue", "播放", "继续", "继续播放", "开始播放"]),
         .fixed(.press(.home), .exactly, ["home", "go home", "主页", "首页", "回到主页"]),
         .fixed(.press(.back), .exactly, ["back", "go back", "返回"]),
         .fixed(.press(.ok), .exactly, ["ok", "okay", "select", "确定", "确认"]),
