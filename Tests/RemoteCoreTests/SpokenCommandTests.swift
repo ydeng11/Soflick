@@ -120,6 +120,7 @@ final class SpokenCommandTests: XCTestCase {
         XCTAssertEqual(parse("音量调到20吧"), .setVolume(20))
         XCTAssertEqual(parse("暂停播放"), .playback(.pause))
         XCTAssertEqual(parse("继续播放"), .playback(.play))
+        XCTAssertEqual(parse("开始播放"), .playback(.play), "\"开\" is also the launch verb, and no app is called 始播放")
     }
 
     func testFillerWordsAndPunctuationAreIgnored() {
