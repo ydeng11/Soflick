@@ -71,7 +71,6 @@ The first spoken command asks "Turn on "Soflick" shortcuts with Siri?". Tap **Tu
 - Say a command with the TV unplugged and confirm Siri answers within about ten seconds.
 - Check that Soflick shows no connection afterwards, so a spoken command leaves nothing open in the background.
 
-
 ## Mic button
 
 Needs the real phone; the simulator cannot prove speech recognition or the TV.
