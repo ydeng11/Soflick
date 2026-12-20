@@ -48,7 +48,7 @@ public enum RemoteButton: String, CaseIterable {
         switch self { case .volumeUp: return "audio/volumeUp"; case .volumeDown: return "audio/volumeDown"; default: return nil }
     }
 }
-enum PlaybackAction: String {
+public enum PlaybackAction: String {
     case play, pause
 
     static func toggle(_ players: [[String: Any]], foreground: String?) -> Self? {

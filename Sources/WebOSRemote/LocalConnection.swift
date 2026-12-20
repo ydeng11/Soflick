@@ -62,6 +62,8 @@ enum SecretStore {
 }
 
 @MainActor final class RemoteModel: ObservableObject {
+    static let shared = RemoteModel()
+
     @Published var host = "10.0.0.9" {
         didSet {
             if host != oldValue {
@@ -177,6 +179,8 @@ enum SecretStore {
     private var liveWorker: Task<Void, Never>?
     private var keyboardReply: (id: String, continuation: CheckedContinuation<Void, Error>)?
     private var keyboardReplyTimeout: Task<Void, Never>?
+    private var voiceReplies: [String: (continuation: CheckedContinuation<Void, Error>, timeout: Task<Void, Never>)] = [:]
+    private var voiceCommandsRunning = 0
     private var favoritesKey: String { "favoriteApps." + libraryHost }
     private static let demoCatalog = (TVApp.allCases.map { InstalledApp(id: $0.rawValue, title: $0.name) }
         + [InstalledApp(id: "netflix", title: "Netflix")]).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -235,6 +239,8 @@ enum SecretStore {
 
     func dismissConnectionProblem() { connectionProblem = nil }
 
+    private var wakePackets: [WakePacket] { (manualWakeMAC.map { [$0] } ?? discoveredWakeMACs).compactMap(WakePacket.init) }
+
     // Called only from a TV control's activation. Never queue that action across a wake.
     func performRemoteAction(_ action: () -> Void) {
         if ready { action(); return }
@@ -251,7 +257,7 @@ enum SecretStore {
             connectionProblem = "Soflick woke the TV but couldn't connect. If the TV's IP address changed, update it in Connection Settings."
             return
         }
-        let packets = (manualWakeMAC.map { [$0] } ?? discoveredWakeMACs).compactMap(WakePacket.init)
+        let packets = wakePackets
         if packets.isEmpty {
             connectionProblem = "Soflick can't reach the TV. Turn the TV on, or add its MAC address in Connection Settings so Soflick can wake it."
             return
@@ -319,6 +325,7 @@ enum SecretStore {
         session?.invalidateAndCancel()
         control = nil; pointer = nil; session = nil; endpoint = nil
         resetPlaybackRequest()
+        for id in Array(voiceReplies.keys) { resumeVoiceCaller(id, error: RemoteError.message("The TV connection ended.")) }
         ready = demo; connecting = false; pending.removeAll()
         status = demo ? "Demo • no TV connection" : "Not connected"
     }
@@ -474,6 +481,7 @@ enum SecretStore {
                     if !rejected { applyForegroundApp(payload) }
                     continue
                 }
+                resumeVoiceCaller(id, error: rejected ? RemoteError.message("The TV rejected the command.") : nil)
                 guard let purpose = pending.removeValue(forKey: id) else { continue }
                 if id == playbackRequestID {
                     resetPlaybackRequest()
@@ -735,8 +743,25 @@ enum SecretStore {
             let apps = try InstalledApp.decodeCatalog(payload).filter { !inputApps.contains($0.id) }
             appLibrary.replaceApps(apps)
             defaults.set(appLibrary.favoriteIDs, forKey: favoritesKey)
+            saveAppCatalog()
             finishAppDiscovery(error: nil)
         } catch { finishAppDiscovery(error: error.localizedDescription) }
+    }
+    private func saveAppCatalog() {
+        guard !demo else { return }
+        let key = "appCatalog." + libraryHost, apps = installedApps.map { [$0.id, $0.title] }
+        guard defaults.array(forKey: key) as? [[String]] != apps else { return }
+        defaults.set(apps, forKey: key)
+        SoflickShortcuts.updateAppShortcutParameters()
+    }
+    private func cachedCatalog(_ key: String) -> [[String]] {
+        (defaults.array(forKey: key + "." + libraryHost) as? [[String]] ?? []).filter { $0.count == 2 }
+    }
+    var lastKnownApps: [InstalledApp] {
+        installedApps.isEmpty ? cachedCatalog("appCatalog").map { InstalledApp(id: $0[0], title: $0[1]) } : installedApps
+    }
+    var lastKnownInputs: [TVInput] {
+        inputs.isEmpty ? cachedCatalog("inputCatalog").map { TVInput(id: $0[0], title: $0[1], connected: false) } : inputs
     }
     private func finishAppDiscovery(error: String?) {
         appsTimeout?.cancel()
@@ -765,10 +790,12 @@ enum SecretStore {
     func applyDiscoveredInputs(_ payload: [String: Any]) {
         do {
             inputs = try TVInput.decodeCatalog(payload)
+            if !demo { defaults.set(inputs.map { [$0.id, $0.title] }, forKey: "inputCatalog." + libraryHost) }
             if !installedApps.isEmpty {
                 let inputApps = Set(inputs.compactMap(\.appID))
                 appLibrary.replaceApps(installedApps.filter { !inputApps.contains($0.id) })
                 defaults.set(appLibrary.favoriteIDs, forKey: favoritesKey)
+                saveAppCatalog()
             }
             finishInputDiscovery(error: nil)
         } catch { finishInputDiscovery(error: error.localizedDescription) }
@@ -1009,6 +1036,96 @@ extension RemoteModel {
         if let error { reply.continuation.resume(throwing: error) }
         else { reply.continuation.resume() }
     }
+    private func requestVoiceReply(_ uri: String, payload: [String: Any], purpose: String?) async throws {
+        let id = "voice-" + UUID().uuidString
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let timeout = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard !Task.isCancelled else { return }
+                self?.resumeVoiceCaller(id, error: RemoteError.message("The TV did not answer."))
+            }
+            voiceReplies[id] = (continuation, timeout)
+            Task { [weak self] in
+                do { try await self?.request(uri, payload: payload, purpose: purpose, id: id) }
+                catch { self?.pending.removeValue(forKey: id); self?.resumeVoiceCaller(id, error: error) }
+            }
+        }
+    }
+    private func resumeVoiceCaller(_ id: String, error: Error?) {
+        guard let reply = voiceReplies.removeValue(forKey: id) else { return }
+        reply.timeout.cancel()
+        if let error { reply.continuation.resume(throwing: error) }
+        else { reply.continuation.resume() }
+    }
+
+    func perform(_ command: TVCommand) async throws {
+        if demo { notice = "Demo: \(command)"; return }
+        if command == .wake { try wakeSavedTV(); return }
+        voiceCommandsRunning += 1
+        defer {
+            voiceCommandsRunning -= 1
+            if !inForeground, voiceCommandsRunning == 0 { closeConnection() }
+        }
+        try await connectForVoice()
+        if let request = command.request {
+            let purpose: String?
+            switch command {
+            case .turnOff: purpose = "power"
+            case .setMute: purpose = "setMute"
+            case .setVolume: purpose = "setVolume"
+            case .volumeStep, .press: purpose = "volumeStep"
+            default: purpose = nil
+            }
+            for step in 0..<command.repeats {
+                if step > 0 { try await Task.sleep(nanoseconds: 200_000_000) }
+                try await requestVoiceReply(request.uri, payload: request.payload, purpose: purpose)
+            }
+        } else if case .press(let button) = command {
+            guard let pointer else { throw RemoteError.message("The TV connection ended.") }
+            try await pointer.send(.string(button.frame))
+        }
+    }
+
+    private func wakeSavedTV() throws {
+        if ready { return }
+        guard let tv = try? TVEndpoint(host), defaults.string(forKey: "tvHost") == host else {
+            throw RemoteError.message("Set up your TV in the Soflick app first.")
+        }
+        let packets = wakePackets
+        guard !packets.isEmpty else {
+            throw RemoteError.message("Soflick doesn't know the TV's MAC address yet. Connect once in the app, or add it in Connection Settings.")
+        }
+        var sent = false
+        for packet in packets { if (try? sendWake(tv, packet)) != nil { sent = true } }
+        guard sent else { throw RemoteError.message("Soflick couldn't send the wake signal. Check your Wi-Fi.") }
+    }
+
+    private var hasSavedPairing: Bool {
+        SecretStore.read("certificate:" + host) != nil && SecretStore.read("pairing:" + host) != nil
+    }
+
+    private func connectForVoice() async throws {
+        if ready { return }
+        guard defaults.string(forKey: "tvHost") == host, (try? TVEndpoint(host)) != nil else {
+            throw RemoteError.message("Set up your TV in the Soflick app first.")
+        }
+        guard !defaults.bool(forKey: "tvReconnectPaused") else {
+            throw RemoteError.message("Soflick is disconnected from the TV. Open the app and tap Connect.")
+        }
+        guard certificate == nil, hasSavedPairing else {
+            throw RemoteError.message("Pair Soflick with the TV in the app first.")
+        }
+        if !connecting { connect() }
+        for _ in 0..<100 {
+            if ready { return }
+            if !connecting || awaitingApproval { break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        guard ready else {
+            throw RemoteError.message(awaitingApproval ? "The TV is asking for approval. Open Soflick to pair again." : "Soflick can't reach the TV. Check that it is on and on the same Wi-Fi.")
+        }
+    }
+
     func monitorCompanionKeyboard() {
         guard !demo, ready else { return }
         guard monitoredCompanionLink != companionLink || companionSession == nil else { return }
