@@ -15,8 +15,9 @@ public enum SpokenCommand {
             case .volume:
                 if let level = spokenLevel(text) { return .setVolume(level) }
             case .input:
-                if let name = rest(of: text, after: inputVerbs), let input = bestMatch(name, inputs, title: \.title, keys: { [key($0.title), key($0.id)] }) {
-                    return .switchInput(id: input.id)
+                if let name = rest(of: text, after: inputVerbs) {
+                    if let input = bestMatch(name, inputs, title: \.title, keys: { [key($0.title), key($0.id)] }) { return .switchInput(id: input.id) }
+                    if let app = bestMatch(name, apps, title: \.title, keys: { [key($0.title)] }) { return .launch(appID: app.id) }
                 }
             case .launch:
                 if let name = rest(of: text, after: launchVerbs), let app = bestMatch(name, apps, title: \.title, keys: { [key($0.title)] }) {
@@ -48,8 +49,8 @@ public enum SpokenCommand {
                                                      "lower the volume", "decrease the volume", "音量减", "音量小", "音量调小", "调小音量", "小声", "声音小", "减小音量", "降低音量"]),
         .input,
         .launch,
-        .fixed(.playback(.pause), .exactly, ["pause", "暂停"]),
-        .fixed(.playback(.play), .exactly, ["play", "resume", "continue", "播放", "继续"]),
+        .fixed(.playback(.pause), .exactly, ["pause", "暂停", "暂停播放"]),
+        .fixed(.playback(.play), .exactly, ["play", "resume", "continue", "播放", "继续", "继续播放"]),
         .fixed(.press(.home), .exactly, ["home", "go home", "主页", "首页", "回到主页"]),
         .fixed(.press(.back), .exactly, ["back", "go back", "返回"]),
         .fixed(.press(.ok), .exactly, ["ok", "okay", "select", "确定", "确认"]),
@@ -66,6 +67,7 @@ public enum SpokenCommand {
     private static let inputVerbs = ["switch input to ", "change input to ", "switch to ", "change to ", "切换输入到", "切换到", "切到", "换到"]
     private static let launchVerbs = ["open ", "launch ", "start ", "go to ", "打开", "启动", "进入", "开"]
     private static let leadingFillers = ["please ", "hey ", "请", "帮我", "给我"]
+    private static let trailingFillers = [" please", "一下", "吧", "啊", "呀"]
 
     private static func normalize(_ transcript: String) -> String {
         let spaced = String(transcript.lowercased().map { $0.isPunctuation || $0.isSymbol ? " " : $0 })
@@ -75,8 +77,8 @@ public enum SpokenCommand {
             changed = false
             if let filler = leadingFillers.first(where: text.hasPrefix) {
                 text = String(text.dropFirst(filler.count)).trimmingCharacters(in: .whitespaces); changed = true
-            } else if text.hasSuffix(" please") {
-                text = String(text.dropLast(" please".count)); changed = true
+            } else if let filler = trailingFillers.first(where: text.hasSuffix) {
+                text = String(text.dropLast(filler.count)).trimmingCharacters(in: .whitespaces); changed = true
             }
         }
         return text
