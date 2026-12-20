@@ -196,7 +196,6 @@ enum SecretStore {
     private var sequence = 0
     private var attempt = UUID()
     @Published private(set) var choosePlayback = false
-    /// A spoken "turn off" waits for the same confirmation as the power button.
     @Published var confirmTurnOff = false
     @Published private var playbackRequestID: String?
     var playbackBusy: Bool { playbackRequestID != nil }

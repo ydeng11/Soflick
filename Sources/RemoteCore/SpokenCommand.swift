@@ -2,8 +2,6 @@ import Foundation
 
 public enum VoiceLanguage: String, CaseIterable { case english = "en-US", mandarin = "zh-CN" }
 
-/// Turns what the user said into a `TVCommand`. Rules run in order and the first match wins, so overlapping
-/// phrases ("unmute" vs "mute", "打开电视" vs "打开" + app) depend on their position in `rules`.
 public enum SpokenCommand {
     public static func parse(_ transcript: String, apps: [InstalledApp], inputs: [TVInput]) -> TVCommand? {
         let text = normalize(transcript)
@@ -97,7 +95,6 @@ public enum SpokenCommand {
     private static let digits: [Character: Int] = ["零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9]
     private static let levelFillers = ["设置为", "设置成", "调到", "调至", "调成", "设为", "设置", "设", "调", "到", "为", "成", "是", "在", "set", "to", "at", "is", "level"]
 
-    /// "volume"/"音量"/"声音", optional filler words, then nothing but a number: "volume up by 5" is a step, not level 5.
     private static func spokenLevel(_ text: String) -> Int? {
         for keyword in ["volume", "音量", "声音"] {
             guard let range = text.range(of: keyword) else { continue }
