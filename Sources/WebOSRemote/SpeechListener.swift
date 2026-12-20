@@ -56,8 +56,9 @@ import Speech
             let audio = AVAudioSession.sharedInstance()
             try audio.setCategory(.record, mode: .measurement, options: .duckOthers)
             try audio.setActive(true, options: .notifyOthersOnDeactivation)
-            let input = engine.inputNode
-            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in request.append(buffer) }
+            let input = engine.inputNode, format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else { fail("The microphone is not available right now."); return }
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
             engine.prepare()
             try engine.start()
         } catch {
@@ -72,7 +73,7 @@ import Speech
                 guard let self, current == self.session, self.state != .idle else { return }
                 if let text, text != self.heard { self.heard = text; self.state = .listening(heard: text); self.restartQuiet() }
                 if final { self.deliver(self.heard) }
-                else if error != nil { self.heard.isEmpty ? self.fail("Didn’t catch that. Try again.") : self.deliver(self.heard) }
+                else if error != nil { self.deliver(self.heard) }
             }
         }
         limit = Task { try? await Task.sleep(nanoseconds: 15_000_000_000); if !Task.isCancelled { finish() } }
@@ -84,9 +85,10 @@ import Speech
     }
 
     private func deliver(_ text: String) {
+        guard !text.isEmpty else { fail("Didn’t catch that. Try again."); return }
         let callback = onFinish
         tearDown(); onFinish = nil; onError = nil
-        if !text.isEmpty { callback?(text) }
+        callback?(text)
     }
 
     private func fail(_ message: String) {
