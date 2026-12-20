@@ -1060,6 +1060,8 @@ extension RemoteModel {
         else { reply.continuation.resume() }
     }
 
+    var spokenNames: [String] { [] }
+
     func runSpoken(_ transcript: String) async {
         notice = "“\(transcript)”"
         guard let command = SpokenCommand.parse(transcript, apps: lastKnownApps, inputs: lastKnownInputs) else {
