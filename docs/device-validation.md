@@ -80,5 +80,5 @@ Needs the real phone; the simulator cannot prove speech recognition or the TV.
 3. Switch the card to 中文 (listening restarts), then say "打开Jellyfin", "音量调到二十", "切换到HDMI 2", "静音".
 4. Say an app by its TV title without the word "open" (for example "Netflix") and confirm it launches.
 5. Say "turn off the TV" and confirm the "Turn off the TV?" dialog appears and nothing is sent until you choose Turn Off.
-6. Say nonsense and confirm the notice reads what Soflick heard. Tap outside the card, or leave the app while listening, and confirm nothing runs.
+6. Say nonsense and confirm the notice reads what Soflick heard. Tap Done before you say anything and confirm the notice reads "Didn’t catch that. Try again." Tap outside the card, or leave the app while listening, and confirm nothing runs.
 7. Quit and reopen the app; confirm the language you picked is still selected.
