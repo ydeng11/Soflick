@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main struct WebOSRemoteApp: App {
-    @StateObject private var model = RemoteModel()
+    @StateObject private var model = RemoteModel.shared
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
@@ -17,6 +17,8 @@ import SwiftUI
 }
 struct RemoteView: View {
     @ObservedObject var model: RemoteModel
+    @StateObject private var speech = SpeechListener()
+    @Environment(\.scenePhase) private var scenePhase
     private enum Sheet: String, Identifiable {
         case connection, favorites, apps, inputs
         var id: String { rawValue }
@@ -41,6 +43,9 @@ struct RemoteView: View {
                                 .font(.caption).foregroundStyle(model.ready ? accent : .secondary)
                         }
                         Spacer()
+                        Button { startListening() } label: { Image(systemName: "mic.fill").font(.title3).padding(12).background(.white.opacity(0.08), in: Circle()) }
+                            .accessibilityLabel("Voice command")
+                            .disabled(!model.remoteControlsEnabled)
                         Button {
                             if model.ready { powerOffPresented = true } else { model.performRemoteAction {} }
                         } label: { Image(systemName: "power").font(.title3).padding(12).background(.white.opacity(0.08), in: Circle()) }
@@ -128,6 +133,9 @@ struct RemoteView: View {
                     }
                 }
             }
+            .overlay(alignment: .top) {
+                if case .listening(let heard) = speech.state { listeningCard(heard: heard) }
+            }
             .overlayPreferenceValue(VolumeAnchorKey.self) { anchor in
                 GeometryReader { geo in
                     if volumePanelPresented, model.ready, let anchor {
@@ -155,6 +163,9 @@ struct RemoteView: View {
                 }
             }
             .onReceive(model.$choosePlayback) { playbackChoicesPresented = $0 }
+            .onReceive(model.$confirmTurnOff) { if $0 { powerOffPresented = true; model.confirmTurnOff = false } }
+            .onChange(of: scenePhase) { if $0 == .background { speech.cancel() } }
+            .onChange(of: speech.language) { _ in if speech.state != .idle { startListening() } }
             .onAppear { if !model.hasSavedTV { sheet = .connection } }
             .alert("TV not connected", isPresented: Binding(get: { model.connectionProblem != nil },
                                                             set: { if !$0 { model.dismissConnectionProblem() } }),
@@ -166,6 +177,31 @@ struct RemoteView: View {
                 if model.keyboardSession == nil { keyboardPresented = false }
                 else { presentAutomaticKeyboard() }
             }
+        }
+    }
+    private func startListening() {
+        speech.start(names: model.spokenNames, onFinish: { text in Task { await model.runSpoken(text) } }, onError: { model.notice = $0 })
+    }
+    private func listeningCard(heard: String) -> some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.45).ignoresSafeArea().contentShape(Rectangle())
+                .onTapGesture { speech.cancel() }
+                .accessibilityElement().accessibilityLabel("Cancel voice command")
+                .accessibilityAddTraits(.isButton).accessibilityAction { speech.cancel() }
+            VStack(spacing: 14) {
+                Label("Listening…", systemImage: "mic.fill").font(.headline).foregroundStyle(accent)
+                Text(heard.isEmpty ? (speech.language == .mandarin ? "音量调到20" : "Open YouTube") : heard)
+                    .font(.title3).multilineTextAlignment(.center)
+                    .foregroundStyle(heard.isEmpty ? .secondary : .primary).accessibilityIdentifier("heard")
+                Picker("Language", selection: $speech.language) {
+                    Text("English").tag(VoiceLanguage.english)
+                    Text("中文").tag(VoiceLanguage.mandarin)
+                }.pickerStyle(.segmented)
+                Button("Done") { speech.finish() }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+            }
+            .padding(20)
+            .background(Color(red: 0.12, green: 0.145, blue: 0.16), in: RoundedRectangle(cornerRadius: 24))
+            .padding(.horizontal, 24).padding(.top, 100)
         }
     }
     private var volumeButton: some View {
