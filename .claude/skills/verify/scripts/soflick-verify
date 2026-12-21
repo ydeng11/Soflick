@@ -63,11 +63,12 @@ case "$cmd" in
     need_run "${1:-}"
     ok=1; check() { if eval "$2" >/dev/null 2>&1; then echo "ok   $1"; else echo "FAIL $1"; ok=0; fi; }
     echo "run $RUN_ID  simulator $UDID"
-    check "simulator exists and is Booted" "xcrun simctl list devices | grep -F '$UDID' | grep -q Booted"
+    # Capture, then match: under pipefail, grep -q closing a pipe early turns a hit into a FAIL.
+    check "simulator exists and is Booted" "grep -q '$UDID.*Booted' <<<\"\$(xcrun simctl list devices)\""
     check "Soflick installed on it" "xcrun simctl get_app_container '$UDID' '$BUNDLE_ID'"
     installed="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" 2>/dev/null)/WebOSRemote"
     check "installed binary is this run's build" "[ \"\$(shasum -a 256 '$installed' | cut -d' ' -f1)\" = \"\$(cat '$RUN/binary-sha')\" ]"
-    check "Soflick process running" "xcrun simctl spawn '$UDID' launchctl list | grep -q 'UIKitApplication:$BUNDLE_ID'"
+    check "Soflick process running" "grep -q 'UIKitApplication:$BUNDLE_ID' <<<\"\$(xcrun simctl spawn '$UDID' launchctl list)\""
     echo "launch args: $(tr '\n' ' ' < "$RUN/launch-args" 2>/dev/null)"
     if [ "$(git -C "$ROOT" rev-parse HEAD)" = "$(cat "$RUN/git-head")" ]; then echo "ok   built from current HEAD $(cut -c1-7 "$RUN/git-head")"
     else echo "WARN built from $(cut -c1-7 "$RUN/git-head"), HEAD is now $(git -C "$ROOT" rev-parse --short HEAD): run 'down' then 'up' to rebuild"; fi
