@@ -71,3 +71,14 @@ The first spoken command asks "Turn on "Soflick" shortcuts with Siri?". Tap **Tu
 - Say a command with the TV unplugged and confirm Siri answers within about ten seconds.
 - Check that Soflick shows no connection afterwards, so a spoken command leaves nothing open in the background.
 
+## Mic button
+
+Needs the real phone; the simulator cannot prove speech recognition or the TV.
+
+1. Tap the mic button. First use asks for Microphone and Speech Recognition access; the prompts show Soflick's explanation text. Deny one and confirm the notice tells you to allow both in Settings.
+2. With English selected, say "open Jellyfin" and confirm the card shows your words live and the TV launches the app. Repeat with "volume 20", "switch to HDMI 2", "mute", "pause".
+3. Switch the card to 中文 (listening restarts), then say "打开Jellyfin", "音量调到二十", "切换到HDMI 2", "静音".
+4. Say an app by its TV title without the word "open" (for example "Netflix") and confirm it launches.
+5. Say "turn off the TV" and confirm the "Turn off the TV?" dialog appears and nothing is sent until you choose Turn Off.
+6. Say nonsense and confirm the notice reads what Soflick heard. Tap Done before you say anything and confirm the notice reads "Didn’t catch that. Try again." Tap outside the card, or leave the app while listening, and confirm nothing runs.
+7. Quit and reopen the app; confirm the language you picked is still selected.

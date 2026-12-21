@@ -16,6 +16,7 @@ A native iPhone and Android remote for LG webOS TVs, built with SwiftUI and Jetp
 - List and switch HDMI and other external inputs.
 - Type into supported TV fields with the phone keyboard, including Simplified Chinese Pinyin.
 - Control the TV by voice on iPhone through Siri and the Shortcuts app, without opening Soflick or unlocking the phone: "Turn on the TV with Soflick", "Open YouTube with Soflick", "Set the TV volume with Soflick".
+- Tap the mic button on the remote and say a TV command in English or Mandarin without saying "Soflick": "open Jellyfin", "音量调到20", "切换到HDMI 2". Turning the TV off asks first.
 - Dark interface and a matching graphite remote icon.
 
 The keyboard opens when the TV reports a focused native text field. Committed edits stream to the TV; unfinished IME composition stays on the phone. Go / Return waits for pending edit acknowledgements, sends Enter once, and closes typing.
